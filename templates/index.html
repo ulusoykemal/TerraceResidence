@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>__TITLE__</title>
+<style>
+:root{
+  color-scheme: light;
+  --page:#f6f6f4; --surface:#ffffff; --border:#e4e4e0;
+  --ink:#191919; --ink2:#666666; --grid:#ececec;
+  --s1:#257de0; --s2:#f47230; --s1-soft:#c8ddf6;
+  --good:#0aac23; --good-ink:#006c10; --warn:#fbb315; --crit:#dc3c3d; --crit-ink:#b3261e;
+  --radius:12px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme: dark;
+    --page:#0b0b0b; --surface:#191919; --border:#2c2c2c;
+    --ink:#efefef; --ink2:#9c9c9c; --grid:#2a2a2a;
+    --s1:#338ced; --s2:#e76624; --s1-soft:#1f3a5c;
+    --good-ink:#4fd162; --crit-ink:#ff8a80;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--page);color:var(--ink)}
+header{background:var(--surface);border-bottom:1px solid var(--border)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+header .wrap{padding-top:20px;padding-bottom:16px}
+h1{font-size:22px;margin:0 0 4px}
+h2{font-size:18px;margin:0 0 4px}
+.sub{color:var(--ink2);font-size:13px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+nav a{font-size:13px;color:var(--ink);text-decoration:none;border:1px solid var(--border);border-radius:999px;padding:4px 12px}
+nav a:hover{border-color:var(--s1)}
+section{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px;margin:16px 0}
+.banner{background:#fff4d6;color:#5c4300;border:1px solid #f2d27a;border-radius:var(--radius);padding:10px 14px;margin:16px 0;font-weight:600}
+@media (prefers-color-scheme: dark){.banner{background:#3a2f0f;color:#ffe199;border-color:#6b5316}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px}
+.kpi{border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+.kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi .l{color:var(--ink2);font-size:13px}
+.chart{position:relative;margin-top:12px}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{fill:var(--ink2);font-size:11px}
+.tip{position:absolute;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--border);box-shadow:0 4px 14px rgba(0,0,0,.12);border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap;display:none;z-index:5}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--ink2);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+details{margin-top:10px;font-size:13px}
+summary{cursor:pointer;color:var(--ink2)}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--grid)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tablewrap{overflow-x:auto}
+.blocks{display:grid;gap:16px;margin-top:12px}
+.block h3{font-size:14px;margin:0 0 6px;color:var(--ink2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:6px}
+.flat{border:1px solid var(--border);border-radius:8px;padding:6px 4px;text-align:center;font-size:12px;cursor:pointer;background:var(--surface);color:var(--ink)}
+.flat b{display:block;font-size:13px}
+.flat.ok{border-color:var(--good)} .flat.ok .s{color:var(--good-ink)}
+.flat.w{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--surface))}
+.flat.c{border-color:var(--crit);background:color-mix(in srgb,var(--crit) 12%,var(--surface))} .flat.c .s{color:var(--crit-ink)}
+.flat.sel{outline:2px solid var(--s1);outline-offset:1px}
+.keyrow{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin-top:8px}
+.search{display:flex;gap:8px;margin-top:10px}
+.search input{flex:1;max-width:220px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);font-size:15px}
+#flatDetail{margin-top:12px}
+.pill{display:inline-block;font-size:12px;border-radius:999px;padding:1px 8px;border:1px solid var(--border)}
+.pill.ok{color:var(--good-ink);border-color:var(--good)} .pill.c{color:var(--crit-ink);border-color:var(--crit)} .pill.f{color:var(--ink2)}
+.pay{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:10px}
+.iban{font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:.5px}
+button.copy{font-size:12px;margin-left:6px;padding:2px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--ink);cursor:pointer}
+.links a{display:block;color:var(--s1);margin:4px 0}
+.empty{color:var(--ink2);border:1px dashed var(--border);border-radius:10px;padding:14px}
+.bar-h{display:grid;grid-template-columns:minmax(90px,170px) 1fr auto;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+.bar-h .track{height:12px}
+.bar-h .fill{height:12px;border-radius:0 4px 4px 0;background:var(--s2)}
+.bar-h .n{font-variant-numeric:tabular-nums;color:var(--ink)}
+@media (max-width:480px){.kpi .v{font-size:21px}section{padding:14px}}
+footer{color:var(--ink2);font-size:12px;padding:8px 0 32px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1 id="title"></h1>
+  <div class="sub" id="updated"></div>
+  <nav>
+    <a href="#ozet">Özet</a><a href="#tahsilat">Aylık tahsilat</a><a href="#daireler" id="navFlats">Daire durumları</a><a href="#gelirgider">Gelir ve gider</a><a href="#odeme">Ödeme bilgileri</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+  <div class="banner" id="sampleBanner" hidden>ÖRNEK VERİ: Bu sayfa deneme verisiyle üretildi; gerçek rakamları göstermez.</div>
+
+  <section id="ozet">
+    <h2>Aidat özeti</h2>
+    <div class="sub" id="ozetSub"></div>
+    <div class="kpis" id="kpis"></div>
+  </section>
+
+  <section id="tahsilat">
+    <h2>Aylık tahsilat oranı</h2>
+    <div class="sub">Her ay aidatını ödemiş dairelerin oranı. Açık renkli sütunlar vadesi henüz gelmemiş (peşin ödenmiş) ayları gösterir.</div>
+    <div class="chart" id="rateChart"></div>
+    <details><summary>Tablo olarak göster</summary><div class="tablewrap" id="rateTable"></div></details>
+  </section>
+
+  <section id="daireler">
+    <h2>Daire durumları</h2>
+    <div class="sub">Daireler yalnızca blok ve daire koduyla gösterilir. Kendi dairenizin ay ay durumunu görmek için koduna dokunun ya da aşağıya yazın.</div>
+    <div class="search"><input id="flatSearch" placeholder="Daire kodu, ör. B12" autocomplete="off" inputmode="text"></div>
+    <div class="keyrow">
+      <span><span class="pill ok">✓ Borcu yok</span></span>
+      <span><span class="pill" style="border-color:var(--warn)">! 1 ay gecikme</span></span>
+      <span><span class="pill c">‼ 2 ay ve üzeri gecikme</span></span>
+    </div>
+    <div class="blocks" id="blocks"></div>
+    <div id="flatDetail"></div>
+  </section>
+
+  <section id="gelirgider">
+    <h2>Gelir ve gider</h2>
+    <div id="ledger"></div>
+  </section>
+
+  <section id="odeme">
+    <h2>Ödeme bilgileri</h2>
+    <div class="pay" id="pay"></div>
+  </section>
+
+  <footer>
+    <p id="kvkk">Bu sayfada kişi adı, telefon ya da e‑posta gibi kişisel veriler yer almaz. Daire bazlı bilgiler yalnızca kat malikleri kurulunun bilgilendirilmesi amacıyla, blok/daire koduyla paylaşılır (6698 sayılı KVKK, 634 sayılı Kat Mülkiyeti Kanunu). Bir hata görürseniz lütfen denetçiye bildirin.</p>
+    <p id="contact"></p>
+  </footer>
+</main>
+
+<div class="tip" id="tip"></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+(function(){
+const $ = s => document.querySelector(s);
+const fmt = n => new Intl.NumberFormat('tr-TR',{maximumFractionDigits:0}).format(Math.round(n));
+const tl = n => fmt(n) + ' ₺';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cfg = DATA.config, dues = DATA.dues, months = dues.months, flats = dues.flats;
+const tip = $('#tip');
+function showTip(evt, html){
+  tip.innerHTML = html; tip.style.display='block';
+  const r = tip.getBoundingClientRect();
+  let x = evt.clientX + 14 + window.scrollX, y = evt.clientY - r.height - 10 + window.scrollY;
+  if (x + r.width > window.scrollX + document.documentElement.clientWidth - 8) x = evt.clientX - r.width - 14 + window.scrollX;
+  if (y < window.scrollY + 4) y = evt.clientY + 16 + window.scrollY;
+  tip.style.left = x+'px'; tip.style.top = y+'px';
+}
+const hideTip = () => tip.style.display='none';
+
+$('#title').textContent = cfg.site_name;
+document.title = cfg.site_name;
+$('#updated').textContent = 'Sayfa güncellendi: ' + DATA.generated_at + (dues.sheet_last_update ? ' · Tablo son güncelleme: ' + dues.sheet_last_update : '');
+if (DATA.sample) $('#sampleBanner').hidden = false;
+if (cfg.contact_note) $('#contact').textContent = cfg.contact_note;
+
+// ---------- Özet
+const overdueMonths = months.filter(m => m.overdue);
+const current = months.find(m => m.current);
+const totalOverdue = flats.reduce((s,f) => s + f.overdue_amount, 0);
+const clean = flats.filter(f => f.overdue_amount <= 0).length;
+const lastDue = overdueMonths[overdueMonths.length-1];
+$('#ozetSub').textContent = `${flats.length} daire · vadesi geçmiş tutarlara gecikme bedeli dahildir.`;
+const kpis = [
+  [tl(totalOverdue), 'Vadesi geçmiş toplam aidat alacağı'],
+  [`${clean} / ${flats.length}`, 'Gecikmiş borcu olmayan daire'],
+  lastDue ? [`%${fmt(lastDue.rate)}`, `${lastDue.label} tahsilat oranı`] : null,
+  current ? [`%${fmt(current.rate)}`, `${current.label} (vadesi ${new Date(current.due).toLocaleDateString('tr-TR')})`] : null,
+].filter(Boolean);
+$('#kpis').innerHTML = kpis.map(([v,l]) => `<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join('');
+
+// ---------- Aylık tahsilat grafiği (tek seri, 0-100)
+function rateChart(){
+  const el = $('#rateChart'), W = Math.max(300, el.clientWidth || 720), narrow = W < 560, H = narrow ? 200 : 240, L = 36, R = 8, T = 12, B = 34;
+  const n = months.length, pw = (W-L-R)/n, bw = Math.max(8, Math.min(36, pw*0.6));
+  const y = v => T + (H-T-B) * (1 - v/100);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Aylık tahsilat oranı grafiği">`;
+  for (const g of [0,25,50,75,100]) {
+    s += `<line x1="${L}" x2="${W-R}" y1="${y(g)}" y2="${y(g)}" stroke="var(--grid)" stroke-width="1"/>`;
+    s += `<text x="${L-6}" y="${y(g)+4}" text-anchor="end">%${g}</text>`;
+  }
+  months.forEach((m,i) => {
+    const cx = L + pw*i + pw/2, v = m.rate ?? 0, top = y(v), h = Math.max(0, y(0)-top);
+    const fill = m.overdue || m.current ? 'var(--s1)' : 'var(--s1-soft)';
+    const r = Math.min(4, h);
+    s += `<path d="M${cx-bw/2},${y(0)} V${top+r} Q${cx-bw/2},${top} ${cx-bw/2+r},${top} H${cx+bw/2-r} Q${cx+bw/2},${top} ${cx+bw/2},${top+r} V${y(0)} Z" fill="${fill}"/>`;
+    s += `<rect x="${L+pw*i}" y="${T}" width="${pw}" height="${H-T-B}" fill="transparent" data-i="${i}"/>`;
+    s += `<text x="${cx}" y="${H-B+16}" text-anchor="middle">${esc(narrow ? m.short.slice(0,3) : m.short)}</text>`;
+    if (m.current) s += `<text x="${cx}" y="${H-B+29}" text-anchor="middle">bu ay</text>`;
+  });
+  if (lastDue) { const i = months.indexOf(lastDue); s += `<text x="${L+pw*i+pw/2}" y="${y(lastDue.rate)-6}" text-anchor="middle" style="fill:var(--ink);font-weight:600">%${fmt(lastDue.rate)}</text>`; }
+  s += `<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--ink2)" stroke-width="1"/></svg>`;
+  el.innerHTML = s;
+  el.querySelectorAll('rect[data-i]').forEach(r => {
+    const m = months[+r.dataset.i];
+    const html = `<b>${esc(m.label)}</b><br>Ödeyen: ${m.paid_count} / ${m.flat_count} daire (%${fmt(m.rate)})<br>Açık tutar: ${tl(m.outstanding)}<br>${m.overdue ? 'Vadesi geçti' : m.current ? 'Bu ay, vadesi ay sonu' : 'Vadesi gelmedi'}`;
+    r.addEventListener('mousemove', e => showTip(e, html)); r.addEventListener('mouseleave', hideTip);
+    r.addEventListener('touchstart', e => showTip(e.touches[0], html), {passive:true});
+  });
+  $('#rateTable').innerHTML = `<table><tr><th>Ay</th><th class="n">Ödeyen daire</th><th class="n">Oran</th><th class="n">Açık tutar</th><th>Durum</th></tr>` +
+    months.map(m => `<tr><td>${esc(m.label)}</td><td class="n">${m.paid_count}/${m.flat_count}</td><td class="n">%${fmt(m.rate)}</td><td class="n">${tl(m.outstanding)}</td><td>${m.overdue?'Vadesi geçti':m.current?'Bu ay':'Vadesi gelmedi'}</td></tr>`).join('') + `</table>`;
+}
+rateChart();
+
+// ---------- Daire ızgarası
+(function flatGrid(){
+  if (!cfg.show_per_flat || !flats[0].months) { $('#daireler').hidden = true; $('#navFlats').hidden = true; return; }
+  const cls = f => f.overdue_amount <= 0 ? 'ok' : f.overdue_months >= 2 ? 'c' : 'w';
+  const sym = {ok:'✓', w:'!', c:'‼'};
+  const byBlock = {};
+  flats.forEach(f => (byBlock[f.block] ??= []).push(f));
+  $('#blocks').innerHTML = Object.entries(byBlock).map(([b, list]) =>
+    `<div class="block"><h3>${esc(b)} Blok</h3><div class="grid">` +
+    list.map(f => { const c = cls(f); return `<button class="flat ${c}" data-code="${esc(f.code)}" aria-label="${esc(f.code)}"><b>${esc(f.code)}</b><span class="s">${sym[c]} ${f.overdue_amount > 0 ? fmt(f.overdue_amount) : ''}</span></button>`; }).join('') +
+    `</div></div>`).join('');
+  function detail(code){
+    const f = flats.find(x => x.code.toUpperCase() === code.toUpperCase());
+    document.querySelectorAll('.flat').forEach(b => b.classList.toggle('sel', b.dataset.code === f?.code));
+    if (!f) { $('#flatDetail').innerHTML = code ? `<div class="empty">“${esc(code)}” kodlu daire bulunamadı.</div>` : ''; return; }
+    const rows = months.map((m,i) => { const s = f.months[i];
+      const st = s.paid ? '<span class="pill ok">✓ Ödendi</span>' : s.paid === false ? (m.overdue ? `<span class="pill c">‼ ${tl(s.due)}</span>` : `<span class="pill f">${tl(s.due)} · vadesi ${new Date(m.due).toLocaleDateString('tr-TR')}</span>`) : '–';
+      return `<tr><td>${esc(m.label)}</td><td>${st}</td></tr>`; }).join('');
+    const extra = [];
+    if (f.old > 0) extra.push(`<tr><td>19 Temmuz 2026 öncesinden aidat bakiyesi</td><td><span class="pill c">${tl(f.old)}</span></td></tr>`);
+    if (f.tadilat > 0) extra.push(`<tr><td>Tadilat planı borcu</td><td><span class="pill c">${tl(f.tadilat)}</span></td></tr>`);
+    if (f.extra > 0) extra.push(`<tr><td>Fazladan yapılan ödeme</td><td><span class="pill ok">${tl(f.extra)}</span></td></tr>`);
+    $('#flatDetail').innerHTML = `<h3 style="margin:0 0 4px">${esc(f.code)}</h3><div class="sub">Vadesi geçmiş toplam: <b>${tl(f.overdue_amount)}</b></div><div class="tablewrap"><table>${extra.join('')}${rows}</table></div>`;
+  }
+  $('#blocks').addEventListener('click', e => { const b = e.target.closest('.flat'); if (b) { $('#flatSearch').value = b.dataset.code; detail(b.dataset.code); }});
+  $('#flatSearch').addEventListener('input', e => detail(e.target.value.trim()));
+  const h = decodeURIComponent(location.hash.slice(1)); if (/^[A-Za-z]{1,2}\d+$/.test(h)) { $('#flatSearch').value = h; detail(h); }
+})();
+
+// ---------- Gelir / gider
+(function ledger(){
+  const L = DATA.ledger, el = $('#ledger');
+  if (!L) { el.innerHTML = `<div class="empty">Banka hesabı hareketleri henüz bu sayfaya bağlanmadı. Hesap bakiyeleri, aylık gelir‑gider ve tadilat fonu durumu, hareket tablosu eklendiğinde burada görünecek.</div>`; return; }
+  let h = `<div class="sub">${new Date(L.first_date).toLocaleDateString('tr-TR')} – ${new Date(L.last_date).toLocaleDateString('tr-TR')} arası banka hareketleri. Kişi adları gösterilmez.</div>`;
+  h += `<h3 style="margin:14px 0 0;font-size:15px">Hesap bakiyeleri</h3><div class="kpis">` + L.balances.map(b => `<div class="kpi"><div class="v">${tl(b.balance)}</div><div class="l">${esc(b.account)}</div></div>`).join('') + `</div>`;
+  const t = L.tadilat; if (t.in || t.out) h += `<h3 style="margin:16px 0 0;font-size:15px">Tadilat fonu</h3><div class="kpis"><div class="kpi"><div class="v">${tl(t.in)}</div><div class="l">Toplanan (devir dahil)</div></div><div class="kpi"><div class="v">${tl(t.out)}</div><div class="l">Harcanan</div></div><div class="kpi"><div class="v">${tl(t.in - t.out)}</div><div class="l">Kalan</div></div></div>`;
+  h += `<h3 style="margin:16px 0 0;font-size:15px">Aylık gelir ve gider</h3><div class="legend"><span><i style="background:var(--s1)"></i>Gelir</span><span><i style="background:var(--s2)"></i>Gider</span></div><div class="chart" id="ioChart"></div>`;
+  h += `<details><summary>Tablo olarak göster</summary><div class="tablewrap"><table><tr><th>Ay</th><th class="n">Gelir</th><th class="n">Gider</th><th class="n">Fark</th></tr>` + L.monthly.map(m => `<tr><td>${esc(m.label)}</td><td class="n">${tl(m.in)}</td><td class="n">${tl(m.out)}</td><td class="n">${tl(m.in-m.out)}</td></tr>`).join('') + `</table></div></details>`;
+  if (L.cats_out.length) { const max = L.cats_out[0][1];
+    h += `<h3 style="margin:16px 0 4px;font-size:15px">Giderlerin dağılımı</h3>` + L.cats_out.map(([c,v]) => `<div class="bar-h"><span>${esc(c)}</span><div class="track"><div class="fill" style="width:${(v/max*100).toFixed(1)}%"></div></div><span class="n">${tl(v)}</span></div>`).join(''); }
+  h += `<details><summary>Son hareketler</summary><div class="tablewrap"><table><tr><th>Tarih</th><th>Hesap</th><th>Kategori</th><th>Açıklama</th><th class="n">Tutar</th></tr>` + L.recent.map(r => `<tr><td>${new Date(r.date).toLocaleDateString('tr-TR')}</td><td>${esc(r.account)}</td><td>${esc(r.category)}</td><td>${esc(r.desc)}</td><td class="n" style="color:${r.kind==='out'?'var(--crit-ink)':'var(--good-ink)'}">${r.kind==='out'?'−':'+'}${tl(r.amount)}</td></tr>`).join('') + `</table></div></details>`;
+  el.innerHTML = h;
+  ioChart();
+})();
+function ioChart(){
+  const L = DATA.ledger; if (!L) return;
+  const c = $('#ioChart'), W = Math.max(300, c.clientWidth || 720), H = W < 560 ? 200 : 240, Lp = 56, R = 8, T = 12, B = 26, ms = L.monthly, n = ms.length;
+  const max = Math.max(1, ...ms.flatMap(m => [m.in, m.out]));
+  const raw = max/4, mag = Math.pow(10, Math.floor(Math.log10(raw))), nice = [1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=raw), top = nice*4;
+  const y = v => T + (H-T-B)*(1 - v/top), pw = (W-Lp-R)/n, bw = Math.max(6, Math.min(24, pw*0.32));
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Aylık gelir ve gider grafiği">`;
+  for (let g = 0; g <= 4; g++) { const v = top*g/4; s += `<line x1="${Lp}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${Lp-6}" y="${y(v)+4}" text-anchor="end">${fmt(v/1000)}b</text>`; }
+  const bar = (x, v, col) => { const tp = y(v), hh = y(0)-tp, r = Math.min(4, hh); return `<path d="M${x},${y(0)} V${tp+r} Q${x},${tp} ${x+r},${tp} H${x+bw-r} Q${x+bw},${tp} ${x+bw},${tp+r} V${y(0)} Z" fill="${col}"/>`; };
+  ms.forEach((m,i) => { const cx = Lp + pw*i + pw/2;
+    s += bar(cx - bw - 1, m.in, 'var(--s1)') + bar(cx + 1, m.out, 'var(--s2)');
+    s += `<rect x="${Lp+pw*i}" y="${T}" width="${pw}" height="${H-T-B}" fill="transparent" data-i="${i}"/>`;
+    s += `<text x="${cx}" y="${H-B+16}" text-anchor="middle">${esc(m.label)}</text>`; });
+  s += `<line x1="${Lp}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--ink2)"/></svg>`;
+  c.innerHTML = s;
+  c.querySelectorAll('rect[data-i]').forEach(r => { const m = ms[+r.dataset.i];
+    const html = `<b>${esc(m.label)}</b><br>Gelir: ${tl(m.in)}<br>Gider: ${tl(m.out)}<br>Fark: ${tl(m.in-m.out)}`;
+    r.addEventListener('mousemove', e => showTip(e, html)); r.addEventListener('mouseleave', hideTip);
+    r.addEventListener('touchstart', e => showTip(e.touches[0], html), {passive:true}); });
+}
+
+// ---------- Ödeme
+(function pay(){
+  const p = cfg.payment; if (!p) { $('#odeme').hidden = true; return; }
+  $('#pay').innerHTML = `<div><div class="sub">Banka havalesi / EFT</div><div><b>${esc(p.recipient)}</b></div><div>${esc(p.bank)} TL hesabı</div><div class="iban">${esc(p.iban)}<button class="copy" id="copyIban">Kopyala</button></div><div class="sub" style="margin-top:6px">${esc(cfg.late_fee_note||'')}</div></div>` +
+    `<div class="links"><div class="sub">Kredi kartıyla öde${p.card_note ? ' · ' + esc(p.card_note) : ''}</div>${(p.links||[]).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} →</a>`).join('')}</div>`;
+  $('#copyIban').addEventListener('click', e => { navigator.clipboard?.writeText(p.iban.replace(/\s/g,'')); e.target.textContent = 'Kopyalandı'; });
+})();
+document.addEventListener('scroll', hideTip, {passive:true});
+let rz, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth !== lastW) { lastW = innerWidth; rateChart(); ioChart(); } }, 150); });
+})();
+</script>
+</body>
+</html>
