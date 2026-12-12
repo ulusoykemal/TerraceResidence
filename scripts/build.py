@@ -312,6 +312,9 @@ def main() -> None:
     today = dt.date.fromisoformat(a.today) if a.today else \
         (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=3)).date()  # Türkiye saati
     config = json.loads(Path(a.config).read_text(encoding="utf-8"))
+    if not a.hareketler and not a.sample:
+        # Hareketler sekmesi isim içermez; yayın linki secret yerine yapılandırmada da tutulabilir
+        a.hareketler = config.get("hareketler_csv_url") or None
 
     sunum = parse_sunum(read_source(a.sunum), today)
     if not config.get("show_per_flat", True):
