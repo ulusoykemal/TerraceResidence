@@ -51,12 +51,46 @@ Aynı dosyaya `Hareketler` adlı bir sekme açın, ilk satır başlık olsun:
 - Bu sekmeyi de CSV olarak yayınlayıp linki `HAREKETLER_CSV_URL` secret'ı olarak ekleyin.
 - Açıklamaya kişi adı yazmayın; gerekirse daire kodu yazın.
 
+## Banka bildirimleri (otomatik hareket kaydı)
+
+Kuveyt Türk her para giriş/çıkışında denetçinin Gmail'ine bildirim e-postası gönderir.
+`apps-script/BankaBildirim.gs` bu e-postaları 10 dakikada bir okuyup tabloya işler:
+
+| Sekme | Görünürlük | İçerik |
+|---|---|---|
+| **Banka_Ham** | GİZLİ, yayınlanmaz | Her e-postadan bir satır: tarih, hesap, tür, tutar, gönderen/alıcı adı, banka açıklaması, daire, kategori, durum |
+| **Eşleştirme** | GİZLİ, yayınlanmaz | Hesap no → hesap adı, gönderen adı → daire, anahtar kelime → kategori |
+| **Hareketler** | Herkese açık (CSV) | Banka_Ham'dan formülle: Tarih, Hesap, Tür, Kategori, Açıklama ("Aidat ödemesi, B17"), Tutar. Ad içermez |
+
+- Daire kodu önce banka açıklamasında aranır (B17, b-17, B 17), yoksa gönderen adından bulunur.
+  Açıklamada kod bulunduğunda gönderen adı Eşleştirme'ye kendiliğinden eklenir.
+- Bulunamayan hareketler **Kontrol bekliyor** (sarı) olur ve e-postayla bildirilir. Banka_Ham'da
+  Daire sütunundan daireyi seçmeniz yeterli; script satırı onaylar ve göndereni öğrenir.
+- Siteye yansımasın istediğiniz satırın Durum'unu **Hariç** yapın. Dönem başı bakiye için
+  Mesaj ID'si boş, Tür'ü *Açılış* olan bir satırı elle ekleyin.
+- Aynı e-posta iki kez işlenmez (Mesaj ID). Okunamayan e-posta olursa uyarı e-postası gelir.
+
+### Kurulum (bir kez)
+
+1. Denetçi Takip Dosyası → **Uzantılar → Apps Script**. `Kod.gs` içeriğini silip
+   `apps-script/BankaBildirim.gs` dosyasının tamamını yapıştırın, kaydedin.
+2. Dosyayı yenileyin; menüde **Banka** belirir. **Banka → Kurulum (bir kez)** tıklayın, izin
+   ekranında hesabınızı seçin → *Gelişmiş* → *(proje adı)'na git (güvenli değil)* → *İzin ver*.
+   (Uyarı, script'i Google'a doğrulatmadığımız için çıkar; script yalnızca sizin hesabınızda çalışır.)
+   Kurulum son 60 günün e-postalarını işler ve 10 dakikalık tetikleyiciyi kurar.
+3. **Hareketler** sekmesini CSV olarak web'de yayınlayın ve linki `HAREKETLER_CSV_URL` secret'ı yapın
+   (yukarıdaki Sunum2027 adımlarıyla aynı). **Banka_Ham ve Eşleştirme'yi asla yayınlamayın.**
+4. *(İsteğe bağlı, siteye ~10 dk içinde yansıması için)* GitHub → Settings → Developer settings →
+   Fine-grained tokens → yalnızca bu repo, izin **Actions: Read and write**. Apps Script →
+   Proje ayarları → Komut dosyası özellikleri → `GITHUB_TOKEN` = token. Token yoksa site gece 03:00'te güncellenir.
+
 ## Yerelde deneme
 
 ```bash
 python3 scripts/make_sample.py          # sample/ altına sahte veri üretir
 python3 scripts/build.py --sunum sample/sunum.csv --hareketler sample/hareketler.csv --sample
 python3 -m unittest discover -s tests   # testler
+node --test tests/banka_bildirim.test.js # banka e-postası ayrıştırıcı testleri
 # dist/index.html dosyasını tarayıcıda açın
 ```
 
