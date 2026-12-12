@@ -98,8 +98,8 @@ Daire dolu, Durum *Hariç* / *Kontrol bekliyor* değil) script tarafından dağ�
    ekranında hesabınızı seçin → *Gelişmiş* → *(proje adı)'na git (güvenli değil)* → *İzin ver*.
    (Uyarı, script'i Google'a doğrulatmadığımız için çıkar; script yalnızca sizin hesabınızda çalışır.)
    Kurulum son 60 günün e-postalarını işler ve 10 dakikalık tetikleyiciyi kurar.
-3. **Hareketler** sekmesini CSV olarak web'de yayınlayın ve linki `HAREKETLER_CSV_URL` secret'ı yapın
-   (yukarıdaki Sunum2027 adımlarıyla aynı). **Banka_Ham ve Eşleştirme'yi asla yayınlamayın.**
+3. **Hareketler** sekmesini CSV olarak web'de yayınlayın ve linki `site.config.json` içindeki
+   `hareketler_csv_url` alanına yazın (ya da `HAREKETLER_CSV_URL` secret'ı yapın; secret önceliklidir). **Banka_Ham ve Eşleştirme'yi asla yayınlamayın.**
 4. *(İsteğe bağlı, siteye ~10 dk içinde yansıması için)* GitHub → Settings → Developer settings →
    Fine-grained tokens → yalnızca bu repo, izin **Actions: Read and write**. Apps Script →
    Proje ayarları → Komut dosyası özellikleri → `GITHUB_TOKEN` = token. Token yoksa site 15 dakikada bir güncellenir.
