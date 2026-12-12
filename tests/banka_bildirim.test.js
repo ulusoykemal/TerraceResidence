@@ -1,0 +1,197 @@
+// node --test tests/  (Apps Script ayrıştırıcısının testleri; örnekteki ad uydurmadır)
+const test = require('node:test');
+const assert = require('node:assert');
+const B = require('../apps-script/BankaBildirim.gs');
+
+const GELEN = `| |
+| Kuveyt Türk Bilgilendirme: Hesabınıza Para Geldi |
+| Değerli Müşterimiz, 95780879 - 2 numaralı hesabınıza FAST ile para geldi. Tutar: 200.00 TL Gönderen: AYŞE YILMAZ Gönderen Bankası: Türkiye Vakıflar Bankası T.A.O. Açıklama: B17 Ayşe Yılmaz, 2026 Aralık aidatı için ikinci ödeme 200TL. Kalan 800TL. İşlem Zamanı: 12.12.2026 18:32:09 Kuveyt Türk Sağlam Bankacılık |
+| Kişisel ve finansal verilerinizi içeren gönderileri ...`;
+
+const ES = {
+  hesaplar: { '95780879-2': 'Aidat hesabı' },
+  gonderenler: { 'MEHMET DEMİR': 'A4' },
+  kelimeler: [['tadilat', 'Tadilat'], ['aidat', 'Aidat'], ['ck akdeniz', 'Elektrik']],
+  daireler: { A1: true, A4: true, B17: true, B2: true },
+};
+
+test('tutar biçimleri', () => {
+  assert.strictEqual(B.parseTutar('200.00'), 200);
+  assert.strictEqual(B.parseTutar('1.250,50'), 1250.5);
+  assert.strictEqual(B.parseTutar('1,250.50'), 1250.5);
+  assert.strictEqual(B.parseTutar('1.250'), 1250);
+  assert.strictEqual(B.parseTutar('12.345.678,9'), 12345678.9);
+});
+
+test('gelen FAST e-postası', () => {
+  const h = B.parseBildirim('Kuveyt Türk Bilgilendirme: Hesabınıza Para Geldi', GELEN);
+  assert.deepStrictEqual(h.eksik, []);
+  assert.strictEqual(h.tur, 'Gelir');
+  assert.strictEqual(h.hesapNo, '95780879-2');
+  assert.strictEqual(h.kanal, 'FAST');
+  assert.strictEqual(h.tutar, 200);
+  assert.strictEqual(h.karsi, 'AYŞE YILMAZ');
+  assert.strictEqual(h.karsiBanka, 'Türkiye Vakıflar Bankası T.A.O.');
+  assert.match(h.aciklama, /^B17 Ayşe Yılmaz, 2026 Aralık aidatı .* Kalan 800TL\.$/);
+  assert.strictEqual(h.tarih, '12.12.2026');
+  assert.strictEqual(h.saat, '18:32:09');
+  const s = B.siniflandir(h, ES);
+  assert.strictEqual(s.daire, 'B17');
+  assert.strictEqual(s.kategori, 'Aidat');
+  assert.strictEqual(s.siteAciklama, 'Aidat ödemesi, B17');
+  assert.strictEqual(s.durum, 'Otomatik');
+  assert.strictEqual(s.ogren, true);
+});
+
+test('doğrulama e-postası hareket sayılmaz', () => {
+  assert.strictEqual(B.parseBildirim('E-posta Adresi Doğrulama', 'Sayın X, 123456 doğrulama kodu ile ...'), null);
+});
+
+test('daire kodu yoksa gönderen eşleşmesi kullanılır, o da yoksa kontrol', () => {
+  const body = GELEN.replace('AYŞE YILMAZ', 'MEHMET DEMİR').replace(/Açıklama: .*? İşlem/, 'Açıklama: aralık İşlem');
+  const s = B.siniflandir(B.parseBildirim('Hesabınıza Para Geldi', body), ES);
+  assert.strictEqual(s.daire, 'A4');
+  assert.strictEqual(s.durum, 'Otomatik');
+  const body2 = GELEN.replace('AYŞE YILMAZ', 'ALİ VELİ').replace(/Açıklama: .*? İşlem/, 'Açıklama: ödeme İşlem');
+  const s2 = B.siniflandir(B.parseBildirim('Hesabınıza Para Geldi', body2), ES);
+  assert.strictEqual(s2.daire, '');
+  assert.strictEqual(s2.durum, 'Kontrol bekliyor');
+});
+
+test('daire kodu varyasyonları ve geçersiz kodlar', () => {
+  assert.deepStrictEqual(B.daireKodlari('b-17 nolu daire', ES.daireler), ['B17']);
+  assert.deepStrictEqual(B.daireKodlari('B 17 aidat', ES.daireler), ['B17']);
+  assert.deepStrictEqual(B.daireKodlari('Z9 ve AB17X', ES.daireler), []);
+  assert.deepStrictEqual(B.daireKodlari('A1 ve B2 aidatları', ES.daireler).sort(), ['A1', 'B2']);
+});
+
+test('tadilat kelimesi kategoriyi belirler', () => {
+  const body = GELEN.replace(/Açıklama: .*? İşlem/, 'Açıklama: B17 tadilat bedeli 1. taksit İşlem');
+  const s = B.siniflandir(B.parseBildirim('Hesabınıza Para Geldi', body), ES);
+  assert.strictEqual(s.kategori, 'Tadilat');
+  assert.strictEqual(s.siteAciklama, 'Tadilat ödemesi, B17');
+});
+
+test('giden para (tahmini format) Gider olarak okunur', () => {
+  const body = 'Değerli Müşterimiz, 95780879 - 2 numaralı hesabınızdan EFT ile para gönderildi. Tutar: 1.040,00 TL Alıcı: CK AKDENİZ ELEKTRİK PERAKENDE SATIŞ A.Ş. Alıcı Bankası: X Bankası Açıklama: Kasım faturası İşlem Zamanı: 20.12.2026 10:01:00 Kuveyt Türk Sağlam Bankacılık';
+  const h = B.parseBildirim('Hesabınızdan Para Gönderildi', body);
+  assert.deepStrictEqual(h.eksik, []);
+  assert.strictEqual(h.tur, 'Gider');
+  assert.strictEqual(h.tutar, 1040);
+  assert.strictEqual(h.karsi, 'CK AKDENİZ ELEKTRİK PERAKENDE SATIŞ A.Ş.');
+  const s = B.siniflandir(h, ES);
+  assert.strictEqual(s.kategori, 'Elektrik');
+  assert.strictEqual(s.durum, 'Otomatik');
+  assert.strictEqual(s.siteAciklama, '');
+});
+
+test('ekstrelerdeki gerçek yazım biçimleri (adlar değiştirildi)', () => {
+  const g = {}; for (let i = 1; i <= 14; i++) g['A' + i] = true; for (let i = 1; i <= 48; i++) g['B' + i] = true;
+  const ornekler = [
+    ['2026 kasım ayı aidat - b blok 31 nolu daire', 'B31'],
+    ['2026 aralık ayı aydatı B/blok daire 10 Ad Soyad', 'B10'],
+    ['ekim aidat bedeli 27 daire', 'B27'],
+    ['26 dairesi,aralık aidatı', 'B26'],
+    ['Ad SoyadB/ blok,Daire:1 Aidatı', 'B1'],
+    ['A9 aralık 2026 aidat ad soyad', 'A9'],
+    ['SOYAD B15 OCAK 2027', 'B15'],
+    ['B32 Ad Soyad Kasım Aidatı ve gecikme', 'B32'],
+    ['ARALIK AYI AİDAT', ''],
+    ['AD SOYAD A-5 ARALIK AYI', 'A5'],
+    ['aidat aralık ve kasım ayı ad soyad daire 13a blok', 'A13'],
+    ['B17 Ad Soyad, 2026 Aralık aidatının ilk 300 lirası. Kalan 1000TL.', 'B17'],
+    ['5 nolu daire aidat', ''],  // 5 iki blokta da var: belirsiz
+  ];
+  for (const [metin, beklenen] of ornekler) {
+    assert.strictEqual(B.daireKodlari(metin, g).join(','), beklenen, metin);
+  }
+});
+
+test('ekstre satırı ile e-posta aynı anahtarı üretir', () => {
+  assert.strictEqual(B.hareketAnahtari('12.12.2026', 200, 'Gelir', 'Ayşe  Yılmaz'),
+                     B.hareketAnahtari('12.12.2026 ', '200', 'Gelir', 'AYŞE YILMAZ'));
+});
+
+// ---- Aidat dağıtımı
+const g = B.gunNo;
+function kalem(ad, anapara, vade, tabanTarih = null, tabanOdenen = 0) {
+  return { ad, anapara, vade: g(vade), tabanTarih: tabanTarih ? g(tabanTarih) : null, tabanOdenen };
+}
+const B37 = () => [
+  kalem('Eski bakiye', 4680, '31.07.2026'),
+  kalem('Temmuz 2026', 1300, '31.07.2026', '01.07.2026', 1300),
+  kalem('Ağustos 2026', 1300, '31.08.2026'),
+  kalem('Eylül 2026', 1300, '30.09.2026'),
+  kalem('Ekim 2026', 1300, '31.10.2026'),
+  kalem('Kasım 2026', 1300, '30.11.2026'),
+  kalem('Aralık 2026', 1300, '31.12.2026'),
+];
+
+test('B37: 5.000 TL en eski borca, kalan 850 anaparaya ayda 42,50 gecikme', () => {
+  const od = [{ gun: g('13.12.2026'), tutar: 5000, ref: 'x' }];
+  let r = B.aidatDagit(B37(), od, g('01.12.2026'), g('13.12.2026'));
+  assert.deepStrictEqual(r.kalemler[0], { ad: 'Eski bakiye', dokunuldu: true, faizToplam: 1170, odenenToplam: 5000, kapanis: null, kalanBorc: 850 });
+  assert.strictEqual(r.kalemler[1].dokunuldu, false);   // elle kapatılan Temmuz'a dokunulmaz
+  assert.strictEqual(r.kalemler[2].dokunuldu, false);
+  r = B.aidatDagit(B37(), od, g('01.12.2026'), g('13.01.2027'));
+  assert.strictEqual(r.kalemler[0].kalanBorc, 892.5);
+  assert.strictEqual(r.kalemler[0].faizToplam, 1212.5);
+});
+
+test('B37: 10.000 TL üç kalemi kapatır, Ekim kalan 335', () => {
+  const r = B.aidatDagit(B37(), [{ gun: g('13.12.2026'), tutar: 10000, ref: 'x' }], g('01.12.2026'), g('13.12.2026'));
+  const k = r.kalemler;
+  assert.strictEqual(k[0].kapanis, g('13.12.2026'));
+  assert.strictEqual(k[2].odenenToplam, 1560);
+  assert.strictEqual(k[3].odenenToplam, 1495);
+  assert.strictEqual(k[4].odenenToplam, 1095);
+  assert.strictEqual(k[4].kalanBorc, 335);
+  assert.strictEqual(k[4].kapanis, null);
+});
+
+test('B17: 300+200 kısmi, vadeden sonra kalan 800 üzerinden gecikme, 840 ile kapanış', () => {
+  const k = () => [kalem('Kasım 2026', 1300, '30.11.2026', '11.11.2026', 1300), kalem('Aralık 2026', 1300, '31.12.2026'), kalem('Ocak 2027', 1300, '31.01.2027')];
+  const od = [{ gun: g('12.12.2026'), tutar: 300 }, { gun: g('12.12.2026'), tutar: 200 }];
+  let r = B.aidatDagit(k(), od, g('01.12.2026'), g('13.12.2026'));
+  assert.strictEqual(r.kalemler[1].kalanBorc, 800);
+  assert.strictEqual(r.kalemler[1].odenenToplam, 500);
+  r = B.aidatDagit(k(), od, g('01.12.2026'), g('05.01.2027'));
+  assert.strictEqual(r.kalemler[1].kalanBorc, 840);
+  r = B.aidatDagit(k(), od.concat([{ gun: g('15.01.2027'), tutar: 800 }]), g('01.12.2026'), g('20.01.2027'));
+  assert.strictEqual(r.kalemler[1].kalanBorc, 40);    // 40 gecikme önce kapanır, 40 anapara kalır
+  r = B.aidatDagit(k(), od.concat([{ gun: g('15.01.2027'), tutar: 840 }]), g('01.12.2026'), g('20.02.2027'));
+  assert.strictEqual(r.kalemler[1].kalanBorc, 0);
+  assert.strictEqual(r.kalemler[1].kapanis, g('15.01.2027'));
+  assert.strictEqual(r.kalemler[2].dokunuldu, false);
+});
+
+test('milattan önceki elle kısmi ödeme korunur, fazla ödeme ayrılır', () => {
+  const k = [kalem('Aralık 2026', 1300, '31.12.2026', null, 1035)];
+  const r = B.aidatDagit(k, [{ gun: g('10.12.2026'), tutar: 500, ref: 'y' }], g('01.12.2026'), g('10.12.2026'));
+  assert.strictEqual(r.kalemler[0].odenenToplam, 1300);
+  assert.strictEqual(r.kalemler[0].kapanis, g('10.12.2026'));
+  assert.deepStrictEqual(r.fazla, [{ gun: g('10.12.2026'), tutar: 235, ref: 'y' }]);
+});
+
+test('aidat takip başlıklarından bloklar bulunur', () => {
+  const h = ['', '19 Temmuz 2026 itibariyle geçmişten aidat bakiyesi', 'Ödenmesi gereken tarih', 'Ödeme yapılan tarih', 'Bugünün tarihi',
+    'Gecikmeye esas tarih', 'Gecikme süresi', 'Gecikme süresi ay', 'Faiz', 'Faizli miktar', 'Ödenen miktar',
+    '19 Temmuz 2026 öncesinden güncel aidat bakiyesi', 'Temmuz 2026 ana para', 'Temmuz 2026 ana para', 'Ödenmesi gereken tarih',
+    'Ödeme yapılan tarih', 'Bugünün tarihi', 'Gecikmeye esas tarih', 'Gecikme süresi', 'Gecikme süresi ay', 'Faiz', 'Faizli miktar',
+    'Ödenen miktar', 'Temmuz 2026 GÜNCEL BORÇ', 'Ağustos 2026 ana para', 'Ödenmesi gereken tarih', 'Ödeme yapılan tarih',
+    'Bugünün tarihi', 'Gecikmeye esas tarih', 'Gecikme süresi', 'Gecikme süresi ay', 'Faiz', 'Faizli miktar', 'Ödenen miktar',
+    'Ağustos 2026 GÜNCEL BORÇ', 'Bakiyeler', 'Fazladan yapılan ödeme tarihi', 'Fazladan yapılan ödeme tutarı'];
+  const y = B.aidatBloklari_(h);
+  assert.deepStrictEqual(y.bloklar.map(b => [b.ad, b.ana, b.vade, b.tarih, b.faiz, b.odenen, b.borc]), [
+    ['Temmuz 2026 öncesi bakiye', 1, 2, 3, 8, 10, 11],
+    ['Temmuz 2026', 13, 14, 15, 20, 22, 23],
+    ['Ağustos 2026', 24, 25, 26, 31, 33, 34]]);
+  assert.deepStrictEqual(y.fazla, { tarih: 36, tutar: 37 });
+});
+
+test('eski usul kısmi ödeme: tarih yazılı ama borç kalmışsa kalem açık sayılır', () => {
+  assert.strictEqual(B.kalemKapali_({ tarih: '01.11.2026', borc: '15' }), false);
+  assert.strictEqual(B.kalemKapali_({ tarih: '01.11.2026', borc: 'ödendi' }), true);
+  assert.strictEqual(B.kalemKapali_({ tarih: '15.11.2026', borc: '-50' }), true);
+  assert.strictEqual(B.kalemKapali_({ tarih: '', borc: '1.300' }), false);
+});

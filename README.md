@@ -51,12 +51,66 @@ Aynı dosyaya `Hareketler` adlı bir sekme açın, ilk satır başlık olsun:
 - Bu sekmeyi de CSV olarak yayınlayıp linki `HAREKETLER_CSV_URL` secret'ı olarak ekleyin.
 - Açıklamaya kişi adı yazmayın; gerekirse daire kodu yazın.
 
+## Banka bildirimleri (otomatik hareket kaydı)
+
+Kuveyt Türk her para giriş/çıkışında denetçinin Gmail'ine bildirim e-postası gönderir.
+`apps-script/BankaBildirim.gs` bu e-postaları 10 dakikada bir okuyup tabloya işler:
+
+| Sekme | Görünürlük | İçerik |
+|---|---|---|
+| **Banka_Ham** | GİZLİ, yayınlanmaz | Her e-postadan bir satır: tarih, hesap, tür, tutar, gönderen/alıcı adı, banka açıklaması, daire, kategori, durum |
+| **Eşleştirme** | GİZLİ, yayınlanmaz | Hesap no → hesap adı, gönderen adı → daire, anahtar kelime → kategori |
+| **Hareketler** | Herkese açık (CSV) | Banka_Ham'dan formülle: Tarih, Hesap, Tür, Kategori, Açıklama ("Aidat ödemesi, B17"), Tutar. Ad içermez |
+
+- Daire kodu önce banka açıklamasında aranır (B17, b-17, B 17), yoksa gönderen adından bulunur.
+  Açıklamada kod bulunduğunda gönderen adı Eşleştirme'ye kendiliğinden eklenir.
+- Bulunamayan hareketler **Kontrol bekliyor** (sarı) olur ve e-postayla bildirilir. Banka_Ham'da
+  Daire sütunundan daireyi seçmeniz yeterli; script satırı onaylar ve göndereni öğrenir.
+- Siteye yansımasın istediğiniz satırın Durum'unu **Hariç** yapın. Dönem başı bakiye için
+  Mesaj ID'si boş, Tür'ü *Açılış* olan bir satırı elle ekleyin.
+- Aynı e-posta iki kez işlenmez (Mesaj ID). Okunamayan e-posta olursa uyarı e-postası gelir.
+
+### Aidat takibinin otomatik doldurulması
+
+Milat **01.12.2026**: bu tarihten önceki ödemeler "2026-2027 aidat takip" sayfasına elle girilmiştir ve
+korunur; sonraki aidat ödemeleri (Banka_Ham'da Tür *Gelir*, Kategori *Aidat* veya *Gecikme bedeli*,
+Daire dolu, Durum *Hariç* / *Kontrol bekliyor* değil) script tarafından dağıtılır:
+
+- Para dairenin **en eski açık kalemine** gider (Temmuz 2026 öncesi bakiye dahil), artan sonraki kaleme geçer.
+  Temmuz 2027'yi de aşan tutar "Fazladan yapılan ödeme" sütunlarına yazılır.
+- Kısmi ödeme önce o kalemin gecikmesine, sonra anaparasına sayılır. Gecikme vadeden itibaren başlayan
+  her 30 gün için **o anki kalan anaparanın** %5'idir (tablodaki tam ay kuralı korunur, vade değişmez).
+- Kalem tamamen ödenince "Ödeme yapılan tarih" yazılır; kısmi ödemede boş kalır ve gecikme işlemeye devam eder.
+- Script yalnızca ödeme düşen kalemlerin *Faiz*, *Ödenen miktar* ve *Ödeme yapılan tarih* hücrelerine
+  yazar (Faiz formülü yerine hesapladığı tutarı). Diğer hücrelere ve Sunum2027'ye dokunmaz.
+- Her çalışmada baştan hesaplanır: Banka_Ham'da bir satırın dairesini düzeltmek ya da satırı *Hariç*
+  yapmak tabloyu kendiliğinden düzeltir. Milattan sonra bu üç hücreyi **elle değiştirmeyin**; düzeltmeyi
+  Banka_Ham'da yapın (gerekirse Mesaj ID'si boş elle satır ekleyin).
+- **Aidat dağıtımı** sekmesi (gizli) her ödemenin hangi kaleme ne kadar gittiğini gösterir.
+- **Aidat_Başlangıç** sekmesi (gizli) milattaki durumu saklar. *Banka > Aidat dağıtımını geri al*
+  script'in yazdığı her hücreyi bu haline döndürür ve dağıtımı durdurur.
+
+### Kurulum (bir kez)
+
+1. Denetçi Takip Dosyası → **Uzantılar → Apps Script**. `Kod.gs` içeriğini silip
+   `apps-script/BankaBildirim.gs` dosyasının tamamını yapıştırın, kaydedin.
+2. Dosyayı yenileyin; menüde **Banka** belirir. **Banka → Kurulum (bir kez)** tıklayın, izin
+   ekranında hesabınızı seçin → *Gelişmiş* → *(proje adı)'na git (güvenli değil)* → *İzin ver*.
+   (Uyarı, script'i Google'a doğrulatmadığımız için çıkar; script yalnızca sizin hesabınızda çalışır.)
+   Kurulum son 60 günün e-postalarını işler ve 10 dakikalık tetikleyiciyi kurar.
+3. **Hareketler** sekmesini CSV olarak web'de yayınlayın ve linki `HAREKETLER_CSV_URL` secret'ı yapın
+   (yukarıdaki Sunum2027 adımlarıyla aynı). **Banka_Ham ve Eşleştirme'yi asla yayınlamayın.**
+4. *(İsteğe bağlı, siteye ~10 dk içinde yansıması için)* GitHub → Settings → Developer settings →
+   Fine-grained tokens → yalnızca bu repo, izin **Actions: Read and write**. Apps Script →
+   Proje ayarları → Komut dosyası özellikleri → `GITHUB_TOKEN` = token. Token yoksa site gece 03:00'te güncellenir.
+
 ## Yerelde deneme
 
 ```bash
 python3 scripts/make_sample.py          # sample/ altına sahte veri üretir
 python3 scripts/build.py --sunum sample/sunum.csv --hareketler sample/hareketler.csv --sample
 python3 -m unittest discover -s tests   # testler
+node --test tests/banka_bildirim.test.js # banka e-postası ayrıştırıcı testleri
 # dist/index.html dosyasını tarayıcıda açın
 ```
 
