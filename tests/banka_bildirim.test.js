@@ -84,3 +84,30 @@ test('giden para (tahmini format) Gider olarak okunur', () => {
   assert.strictEqual(s.durum, 'Otomatik');
   assert.strictEqual(s.siteAciklama, '');
 });
+
+test('ekstrelerdeki gerçek yazım biçimleri (adlar değiştirildi)', () => {
+  const g = {}; for (let i = 1; i <= 14; i++) g['A' + i] = true; for (let i = 1; i <= 48; i++) g['B' + i] = true;
+  const ornekler = [
+    ['2026 kasım ayı aidat - b blok 31 nolu daire', 'B31'],
+    ['2026 aralık ayı aydatı B/blok daire 10 Ad Soyad', 'B10'],
+    ['ekim aidat bedeli 27 daire', 'B27'],
+    ['26 dairesi,aralık aidatı', 'B26'],
+    ['Ad SoyadB/ blok,Daire:1 Aidatı', 'B1'],
+    ['A9 aralık 2026 aidat ad soyad', 'A9'],
+    ['SOYAD B15 OCAK 2027', 'B15'],
+    ['B32 Ad Soyad Kasım Aidatı ve gecikme', 'B32'],
+    ['ARALIK AYI AİDAT', ''],
+    ['AD SOYAD A-5 ARALIK AYI', 'A5'],
+    ['aidat aralık ve kasım ayı ad soyad daire 13a blok', 'A13'],
+    ['B17 Ad Soyad, 2026 Aralık aidatının ilk 300 lirası. Kalan 1000TL.', 'B17'],
+    ['5 nolu daire aidat', ''],  // 5 iki blokta da var: belirsiz
+  ];
+  for (const [metin, beklenen] of ornekler) {
+    assert.strictEqual(B.daireKodlari(metin, g).join(','), beklenen, metin);
+  }
+});
+
+test('ekstre satırı ile e-posta aynı anahtarı üretir', () => {
+  assert.strictEqual(B.hareketAnahtari('12.12.2026', 200, 'Gelir', 'Ayşe  Yılmaz'),
+                     B.hareketAnahtari('12.12.2026 ', '200', 'Gelir', 'AYŞE YILMAZ'));
+});

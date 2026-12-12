@@ -111,13 +111,36 @@ function parseBildirim(konu, govde) {
   return r;
 }
 
-/** Açıklamadaki geçerli daire kodlarını bulur (örn. "B17", "b-17", "B 17"). */
+/**
+ * Açıklamadaki geçerli daire kodlarını bulur. Sakinlerin yazdığı biçimler (gerçek ekstrelerden):
+ *   "B17", "A-5", "b 17", "b blok 31 nolu daire", "B/blok daire 10", "B/ blok,Daire:1",
+ *   "daire 13a blok", "13 A blok", "27 daire", "26 dairesi" (blok yazılmamışsa numara tek blokta varsa).
+ */
 function daireKodlari(metin, gecerli) {
-  var bulunan = {};
-  var re = /(^|[^A-Za-zÇĞİÖŞÜçğıöşü0-9])([A-Za-z])\s?[-\/]?\s?0*(\d{1,3})(?![0-9])/g, m;
-  while ((m = re.exec(String(metin || ''))) !== null) {
-    var kod = m[2].toUpperCase() + m[3];
+  var t = ' ' + trLower(metin).replace(/i̇/g, 'i') + ' ';
+  var H = 'a-zçğıöşü0-9';
+  var bulunan = {}, m;
+  function ekle(blok, no) {
+    var kod = blok.toUpperCase() + String(parseInt(no, 10));
     if (gecerli[kod]) bulunan[kod] = true;
+  }
+  var kaliplar = [
+    new RegExp('(?:^|[^' + H + '])([a-z])\\s?[-\\/]?\\s?0*(\\d{1,3})(?![0-9])', 'g'),                  // B17, A-5, b 17
+    new RegExp('([a-z])\\s*[\\/-]?\\s*blo[kğ][^0-9]{0,25}?(\\d{1,3})(?![0-9])', 'g'),               // b blok 31, B/ blok,Daire:1
+    new RegExp('(?:^|[^' + H + '])0*(\\d{1,3})\\s*[-\\/]?\\s*([a-z])(?:\\s*blo[kğ]|[^a-zçğıöşü])', 'g')   // 13a blok, 13 A blok
+  ];
+  for (var k = 0; k < kaliplar.length; k++) {
+    while ((m = kaliplar[k].exec(t)) !== null) {
+      if (k === 2) ekle(m[2], m[1]); else ekle(m[1], m[2]);
+    }
+  }
+  if (Object.keys(bulunan).length) return Object.keys(bulunan);
+  // Blok yazılmamış: "27 daire", "daire 27", "daire no: 27" -> numara yalnızca bir blokta varsa
+  var re = /(?:(\d{1,3})\s*(?:no'?lu|nolu|numaralı|nr\.?)?\s*daire)|(?:daire(?:si|miz)?\s*(?:no|numarası)?\s*[:.]?\s*(\d{1,3}))(?![0-9])/g;
+  while ((m = re.exec(t)) !== null) {
+    var no = String(parseInt(m[1] || m[2], 10));
+    var adaylar = Object.keys(gecerli).filter(function (kod) { return kod.replace(/^[A-Z]+/, '') === no; });
+    if (adaylar.length === 1) bulunan[adaylar[0]] = true;
   }
   return Object.keys(bulunan);
 }
@@ -187,8 +210,12 @@ function isle_(gun) {
     elleDuzeltilenleriOgren_(ham, es, ss);
 
     var sonSatir = ham.getLastRow();
-    var mevcut = {};
-    if (sonSatir > 1) ham.getRange(2, 1, sonSatir - 1, 1).getValues().forEach(function (r) { if (r[0]) mevcut[r[0]] = true; });
+    var mevcut = {}, anahtarlar = {};
+    if (sonSatir > 1) ham.getRange(2, 1, sonSatir - 1, SUTUN_SAYISI).getDisplayValues().forEach(function (r) {
+      if (r[S.ID]) mevcut[r[S.ID]] = true;
+      // Ekstreden aktarılan satırlarla aynı hareketin e-postası ikinci kez yazılmasın
+      anahtarlar[hareketAnahtari(r[S.TARIH], parseTutar(r[S.TUTAR]), r[S.TUR], r[S.KARSI])] = true;
+    });
 
     var props = PropertiesService.getScriptProperties();
     var hatali = JSON.parse(props.getProperty('HATALI_IDLER') || '[]');
@@ -210,6 +237,9 @@ function isle_(gun) {
           }
           return;
         }
+        var anahtar = hareketAnahtari(h.tarih, h.tutar, h.tur, h.karsi);
+        if (anahtarlar[anahtar]) { mevcut[id] = true; islendi = true; return; }
+        anahtarlar[anahtar] = true;
         var sn = siniflandir(h, es);
         if (sn.ogren) { es.gonderenler[normAd(h.karsi)] = sn.daire; ogrenilen.push([h.karsi, sn.daire]); }
         var hesapAdi = es.hesaplar[normHesap(h.hesapNo)] || ('Hesap ' + h.hesapNo);
@@ -239,6 +269,11 @@ function isle_(gun) {
   } finally {
     kilit.releaseLock();
   }
+}
+
+/** Aynı hareketi ekstre satırı ve e-posta olarak iki kez saymamak için anahtar. */
+function hareketAnahtari(tarih, tutar, tur, karsi) {
+  return [String(tarih).trim(), Number(tutar).toFixed(2), tur, normAd(karsi)].join('|');
 }
 
 function tarihSirasi_(r) { var p = String(r[1]).split('.'); return p[2] + p[1] + p[0] + String(r[2]); }
@@ -324,5 +359,5 @@ function siteyiGuncelle() {
 // Node.js testleri için (Apps Script'te etkisizdir)
 if (typeof module !== 'undefined') {
   module.exports = { parseTutar: parseTutar, parseBildirim: parseBildirim, daireKodlari: daireKodlari,
-    siniflandir: siniflandir, normAd: normAd };
+    siniflandir: siniflandir, normAd: normAd, hareketAnahtari: hareketAnahtari };
 }
