@@ -2,7 +2,7 @@
 SiteYonetimDenetim
 
 Site sakinleri için aidat ve gelir‑gider **şeffaflık sayfası**. Google Sheets'teki
-denetçi tablosundan her gece otomatik üretilir ve GitHub Pages'te yayınlanır.
+denetçi tablosundan 15 dakikada bir otomatik üretilir ve GitHub Pages'te yayınlanır.
 Repoda hiçbir gerçek veri tutulmaz; veri yalnızca derleme sırasında okunur.
 
 ## Nasıl çalışır
@@ -12,7 +12,7 @@ Repoda hiçbir gerçek veri tutulmaz; veri yalnızca derleme sırasında okunur.
    - **Hareketler** (isteğe bağlı): banka hesabı hareketleri. Eklenince sayfada hesap
      bakiyeleri, aylık gelir‑gider, gider dağılımı ve tadilat fonu görünür.
 2. `scripts/build.py` veriyi özetler, KVKK kontrolünden geçirir ve `dist/index.html` üretir.
-3. `.github/workflows/site.yml` bunu her gece 03:00'te, `main`'e her değişiklikte ve
+3. `.github/workflows/site.yml` bunu 15 dakikada bir, `main`'e her değişiklikte ve
    Actions sekmesinden elle tetiklendiğinde çalıştırıp GitHub Pages'e yayınlar.
 
 ## KVKK önlemleri
@@ -102,7 +102,7 @@ Daire dolu, Durum *Hariç* / *Kontrol bekliyor* değil) script tarafından dağ�
    (yukarıdaki Sunum2027 adımlarıyla aynı). **Banka_Ham ve Eşleştirme'yi asla yayınlamayın.**
 4. *(İsteğe bağlı, siteye ~10 dk içinde yansıması için)* GitHub → Settings → Developer settings →
    Fine-grained tokens → yalnızca bu repo, izin **Actions: Read and write**. Apps Script →
-   Proje ayarları → Komut dosyası özellikleri → `GITHUB_TOKEN` = token. Token yoksa site gece 03:00'te güncellenir.
+   Proje ayarları → Komut dosyası özellikleri → `GITHUB_TOKEN` = token. Token yoksa site 15 dakikada bir güncellenir.
 
 ## Yerelde deneme
 

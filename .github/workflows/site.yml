@@ -2,7 +2,7 @@ name: Şeffaflık sitesini derle ve yayınla
 
 on:
   schedule:
-    - cron: "0 0 * * *"      # her gece 03:00 (Türkiye saati)
+    - cron: "*/15 * * * *"   # 15 dakikada bir (Google yayınlanan CSV'yi birkaç dakika gecikmeyle yeniler)
   workflow_dispatch: {}       # Actions sekmesinden "Run workflow" ile elle
   push:
     branches: [main]
