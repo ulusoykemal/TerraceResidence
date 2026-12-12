@@ -111,3 +111,87 @@ test('ekstre satırı ile e-posta aynı anahtarı üretir', () => {
   assert.strictEqual(B.hareketAnahtari('12.12.2026', 200, 'Gelir', 'Ayşe  Yılmaz'),
                      B.hareketAnahtari('12.12.2026 ', '200', 'Gelir', 'AYŞE YILMAZ'));
 });
+
+// ---- Aidat dağıtımı
+const g = B.gunNo;
+function kalem(ad, anapara, vade, tabanTarih = null, tabanOdenen = 0) {
+  return { ad, anapara, vade: g(vade), tabanTarih: tabanTarih ? g(tabanTarih) : null, tabanOdenen };
+}
+const B37 = () => [
+  kalem('Eski bakiye', 4680, '31.07.2026'),
+  kalem('Temmuz 2026', 1300, '31.07.2026', '01.07.2026', 1300),
+  kalem('Ağustos 2026', 1300, '31.08.2026'),
+  kalem('Eylül 2026', 1300, '30.09.2026'),
+  kalem('Ekim 2026', 1300, '31.10.2026'),
+  kalem('Kasım 2026', 1300, '30.11.2026'),
+  kalem('Aralık 2026', 1300, '31.12.2026'),
+];
+
+test('B37: 5.000 TL en eski borca, kalan 850 anaparaya ayda 42,50 gecikme', () => {
+  const od = [{ gun: g('13.12.2026'), tutar: 5000, ref: 'x' }];
+  let r = B.aidatDagit(B37(), od, g('01.12.2026'), g('13.12.2026'));
+  assert.deepStrictEqual(r.kalemler[0], { ad: 'Eski bakiye', dokunuldu: true, faizToplam: 1170, odenenToplam: 5000, kapanis: null, kalanBorc: 850 });
+  assert.strictEqual(r.kalemler[1].dokunuldu, false);   // elle kapatılan Temmuz'a dokunulmaz
+  assert.strictEqual(r.kalemler[2].dokunuldu, false);
+  r = B.aidatDagit(B37(), od, g('01.12.2026'), g('13.01.2027'));
+  assert.strictEqual(r.kalemler[0].kalanBorc, 892.5);
+  assert.strictEqual(r.kalemler[0].faizToplam, 1212.5);
+});
+
+test('B37: 10.000 TL üç kalemi kapatır, Ekim kalan 335', () => {
+  const r = B.aidatDagit(B37(), [{ gun: g('13.12.2026'), tutar: 10000, ref: 'x' }], g('01.12.2026'), g('13.12.2026'));
+  const k = r.kalemler;
+  assert.strictEqual(k[0].kapanis, g('13.12.2026'));
+  assert.strictEqual(k[2].odenenToplam, 1560);
+  assert.strictEqual(k[3].odenenToplam, 1495);
+  assert.strictEqual(k[4].odenenToplam, 1095);
+  assert.strictEqual(k[4].kalanBorc, 335);
+  assert.strictEqual(k[4].kapanis, null);
+});
+
+test('B17: 300+200 kısmi, vadeden sonra kalan 800 üzerinden gecikme, 840 ile kapanış', () => {
+  const k = () => [kalem('Kasım 2026', 1300, '30.11.2026', '11.11.2026', 1300), kalem('Aralık 2026', 1300, '31.12.2026'), kalem('Ocak 2027', 1300, '31.01.2027')];
+  const od = [{ gun: g('12.12.2026'), tutar: 300 }, { gun: g('12.12.2026'), tutar: 200 }];
+  let r = B.aidatDagit(k(), od, g('01.12.2026'), g('13.12.2026'));
+  assert.strictEqual(r.kalemler[1].kalanBorc, 800);
+  assert.strictEqual(r.kalemler[1].odenenToplam, 500);
+  r = B.aidatDagit(k(), od, g('01.12.2026'), g('05.01.2027'));
+  assert.strictEqual(r.kalemler[1].kalanBorc, 840);
+  r = B.aidatDagit(k(), od.concat([{ gun: g('15.01.2027'), tutar: 800 }]), g('01.12.2026'), g('20.01.2027'));
+  assert.strictEqual(r.kalemler[1].kalanBorc, 40);    // 40 gecikme önce kapanır, 40 anapara kalır
+  r = B.aidatDagit(k(), od.concat([{ gun: g('15.01.2027'), tutar: 840 }]), g('01.12.2026'), g('20.02.2027'));
+  assert.strictEqual(r.kalemler[1].kalanBorc, 0);
+  assert.strictEqual(r.kalemler[1].kapanis, g('15.01.2027'));
+  assert.strictEqual(r.kalemler[2].dokunuldu, false);
+});
+
+test('milattan önceki elle kısmi ödeme korunur, fazla ödeme ayrılır', () => {
+  const k = [kalem('Aralık 2026', 1300, '31.12.2026', null, 1035)];
+  const r = B.aidatDagit(k, [{ gun: g('10.12.2026'), tutar: 500, ref: 'y' }], g('01.12.2026'), g('10.12.2026'));
+  assert.strictEqual(r.kalemler[0].odenenToplam, 1300);
+  assert.strictEqual(r.kalemler[0].kapanis, g('10.12.2026'));
+  assert.deepStrictEqual(r.fazla, [{ gun: g('10.12.2026'), tutar: 235, ref: 'y' }]);
+});
+
+test('aidat takip başlıklarından bloklar bulunur', () => {
+  const h = ['', '19 Temmuz 2026 itibariyle geçmişten aidat bakiyesi', 'Ödenmesi gereken tarih', 'Ödeme yapılan tarih', 'Bugünün tarihi',
+    'Gecikmeye esas tarih', 'Gecikme süresi', 'Gecikme süresi ay', 'Faiz', 'Faizli miktar', 'Ödenen miktar',
+    '19 Temmuz 2026 öncesinden güncel aidat bakiyesi', 'Temmuz 2026 ana para', 'Temmuz 2026 ana para', 'Ödenmesi gereken tarih',
+    'Ödeme yapılan tarih', 'Bugünün tarihi', 'Gecikmeye esas tarih', 'Gecikme süresi', 'Gecikme süresi ay', 'Faiz', 'Faizli miktar',
+    'Ödenen miktar', 'Temmuz 2026 GÜNCEL BORÇ', 'Ağustos 2026 ana para', 'Ödenmesi gereken tarih', 'Ödeme yapılan tarih',
+    'Bugünün tarihi', 'Gecikmeye esas tarih', 'Gecikme süresi', 'Gecikme süresi ay', 'Faiz', 'Faizli miktar', 'Ödenen miktar',
+    'Ağustos 2026 GÜNCEL BORÇ', 'Bakiyeler', 'Fazladan yapılan ödeme tarihi', 'Fazladan yapılan ödeme tutarı'];
+  const y = B.aidatBloklari_(h);
+  assert.deepStrictEqual(y.bloklar.map(b => [b.ad, b.ana, b.vade, b.tarih, b.faiz, b.odenen, b.borc]), [
+    ['Temmuz 2026 öncesi bakiye', 1, 2, 3, 8, 10, 11],
+    ['Temmuz 2026', 13, 14, 15, 20, 22, 23],
+    ['Ağustos 2026', 24, 25, 26, 31, 33, 34]]);
+  assert.deepStrictEqual(y.fazla, { tarih: 36, tutar: 37 });
+});
+
+test('eski usul kısmi ödeme: tarih yazılı ama borç kalmışsa kalem açık sayılır', () => {
+  assert.strictEqual(B.kalemKapali_({ tarih: '01.11.2026', borc: '15' }), false);
+  assert.strictEqual(B.kalemKapali_({ tarih: '01.11.2026', borc: 'ödendi' }), true);
+  assert.strictEqual(B.kalemKapali_({ tarih: '15.11.2026', borc: '-50' }), true);
+  assert.strictEqual(B.kalemKapali_({ tarih: '', borc: '1.300' }), false);
+});

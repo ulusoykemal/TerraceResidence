@@ -70,6 +70,26 @@ Kuveyt Türk her para giriş/çıkışında denetçinin Gmail'ine bildirim e-pos
   Mesaj ID'si boş, Tür'ü *Açılış* olan bir satırı elle ekleyin.
 - Aynı e-posta iki kez işlenmez (Mesaj ID). Okunamayan e-posta olursa uyarı e-postası gelir.
 
+### Aidat takibinin otomatik doldurulması
+
+Milat **01.12.2026**: bu tarihten önceki ödemeler "2026-2027 aidat takip" sayfasına elle girilmiştir ve
+korunur; sonraki aidat ödemeleri (Banka_Ham'da Tür *Gelir*, Kategori *Aidat* veya *Gecikme bedeli*,
+Daire dolu, Durum *Hariç* / *Kontrol bekliyor* değil) script tarafından dağıtılır:
+
+- Para dairenin **en eski açık kalemine** gider (Temmuz 2026 öncesi bakiye dahil), artan sonraki kaleme geçer.
+  Temmuz 2027'yi de aşan tutar "Fazladan yapılan ödeme" sütunlarına yazılır.
+- Kısmi ödeme önce o kalemin gecikmesine, sonra anaparasına sayılır. Gecikme vadeden itibaren başlayan
+  her 30 gün için **o anki kalan anaparanın** %5'idir (tablodaki tam ay kuralı korunur, vade değişmez).
+- Kalem tamamen ödenince "Ödeme yapılan tarih" yazılır; kısmi ödemede boş kalır ve gecikme işlemeye devam eder.
+- Script yalnızca ödeme düşen kalemlerin *Faiz*, *Ödenen miktar* ve *Ödeme yapılan tarih* hücrelerine
+  yazar (Faiz formülü yerine hesapladığı tutarı). Diğer hücrelere ve Sunum2027'ye dokunmaz.
+- Her çalışmada baştan hesaplanır: Banka_Ham'da bir satırın dairesini düzeltmek ya da satırı *Hariç*
+  yapmak tabloyu kendiliğinden düzeltir. Milattan sonra bu üç hücreyi **elle değiştirmeyin**; düzeltmeyi
+  Banka_Ham'da yapın (gerekirse Mesaj ID'si boş elle satır ekleyin).
+- **Aidat dağıtımı** sekmesi (gizli) her ödemenin hangi kaleme ne kadar gittiğini gösterir.
+- **Aidat_Başlangıç** sekmesi (gizli) milattaki durumu saklar. *Banka > Aidat dağıtımını geri al*
+  script'in yazdığı her hücreyi bu haline döndürür ve dağıtımı durdurur.
+
 ### Kurulum (bir kez)
 
 1. Denetçi Takip Dosyası → **Uzantılar → Apps Script**. `Kod.gs` içeriğini silip

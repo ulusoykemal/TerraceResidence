@@ -23,7 +23,14 @@ var AYAR = {
   GITHUB_REPO: 'ulusoykemal/TerraceResidence',
   GITHUB_WORKFLOW: 'site.yml',
   GITHUB_REF: 'main',
-  YAYIN_GECIKME_DK: 8      // Google'ın yayınlanan CSV'yi yenilemesi için bekleme
+  YAYIN_GECIKME_DK: 8,     // Google'ın yayınlanan CSV'yi yenilemesi için bekleme
+  // Aidat dağıtımı
+  SEKME_AIDAT: '2026-2027 aidat takip',
+  SEKME_BASLANGIC: 'Aidat_Başlangıç',
+  SEKME_DAGITIM: 'Aidat dağıtımı',
+  MILAT: '01.12.2026',      // bu tarihten itibaren ödemeler bankadan işlenir; öncesi elle girilmiş kabul edilir
+  AIDAT_KATEGORILERI: ['Aidat', 'Gecikme bedeli'],
+  GECIKME_ORANI: 0.05       // aylık, başlayan her 30 gün tam ay sayılır (tablodaki ROUNDUP(gün/30) ile aynı)
 };
 
 // Banka_Ham sütunları (0 tabanlı)
@@ -173,12 +180,290 @@ function siniflandir(h, es) {
   return sonuc;
 }
 
+// ------------------------------------------------------------------ Aidat dağıtımı (saf fonksiyonlar)
+
+/** "dd.mm.yyyy" -> gün numarası (UTC, 1970'ten beri). */
+function gunNo(s) {
+  var m = String(s || '').trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  return m ? Math.floor(Date.UTC(+m[3], +m[2] - 1, +m[1]) / 86400000) : null;
+}
+function gunMetni(n) {
+  var d = new Date(n * 86400000);
+  function iki(x) { return (x < 10 ? '0' : '') + x; }
+  return iki(d.getUTCDate()) + '.' + iki(d.getUTCMonth() + 1) + '.' + d.getUTCFullYear();
+}
+/** Google Sheets tarih seri numarası (30.12.1899 = 0). */
+function gunSeri(n) { return n + 25569; }
+function yuvarla(x) { return Math.round(x * 100) / 100; }
+/** Tablodaki kural: vadeden sonra başlayan her 30 gün tam ay. */
+function gecikmeAy(vade, gun) { return gun > vade ? Math.ceil((gun - vade) / 30) : 0; }
+
+/**
+ * Bir dairenin ödemelerini en eski açık kalemden başlayarak dağıtır.
+ * kalemler: [{ad, anapara, vade (gunNo), tabanTarih (gunNo|null), tabanOdenen}] vade sırasıyla.
+ *   tabanTarih dolu olan kalem milattan önce kapanmıştır, dokunulmaz.
+ *   tabanOdenen: milattan önce elle girilmiş kısmi ödeme (milat gününde ödenmiş sayılır).
+ * odemeler: [{gun, tutar, ref}] tarih sırasıyla, milattan itibaren.
+ * Kurallar: kısmi ödeme önce kalemin gecikmesine, sonra anaparaya sayılır (TBK m.100);
+ * gecikme her yeni ayda o anki kalan anapara üzerinden %5 işler; vade sabittir.
+ */
+function aidatDagit(kalemler, odemeler, milat, bugun, oran) {
+  oran = oran || 0.05;
+  var log = [], fazla = [];
+  function borc(s) { return yuvarla(s.faizKalan + s.ana); }
+  function tahakkuk(s, gun) {
+    var ay = gecikmeAy(s.k.vade, gun);
+    if (ay > s.ay) {
+      var f = yuvarla(oran * s.ana * (ay - s.ay));
+      s.faizKalan = yuvarla(s.faizKalan + f);
+      s.faizToplam = yuvarla(s.faizToplam + f);
+      s.ay = ay;
+    }
+  }
+  function uygula(s, tutar) {
+    var odenen = Math.min(tutar, borc(s));
+    var f = Math.min(odenen, s.faizKalan);
+    s.faizKalan = yuvarla(s.faizKalan - f);
+    s.ana = yuvarla(s.ana - (odenen - f));
+    return { odenen: yuvarla(odenen), faiz: yuvarla(f) };
+  }
+  var st = kalemler.map(function (k) {
+    var s = { k: k, acik: !k.tabanTarih && k.anapara > 0, ana: k.anapara || 0, faizKalan: 0, faizToplam: 0,
+              ay: 0, odenenYeni: 0, kapanis: null, dokunuldu: false };
+    if (s.acik) {
+      tahakkuk(s, milat);
+      if (k.tabanOdenen) uygula(s, k.tabanOdenen);
+      if (borc(s) <= 0) s.acik = false;
+    }
+    return s;
+  });
+  odemeler.forEach(function (o) {
+    var kalan = yuvarla(o.tutar);
+    for (var i = 0; i < st.length && kalan > 0; i++) {
+      var s = st[i];
+      if (!s.acik) continue;
+      tahakkuk(s, o.gun);
+      var u = uygula(s, kalan);
+      if (u.odenen <= 0) continue;
+      s.dokunuldu = true;
+      s.odenenYeni = yuvarla(s.odenenYeni + u.odenen);
+      kalan = yuvarla(kalan - u.odenen);
+      if (borc(s) <= 0) { s.acik = false; s.kapanis = o.gun; }
+      log.push({ gun: o.gun, ref: o.ref, odeme: o.tutar, kalem: s.k.ad, gecikmeye: u.faiz,
+                 anaparaya: yuvarla(u.odenen - u.faiz), kalanBorc: borc(s) });
+    }
+    if (kalan > 0) {
+      fazla.push({ gun: o.gun, tutar: kalan, ref: o.ref });
+      log.push({ gun: o.gun, ref: o.ref, odeme: o.tutar, kalem: 'Fazladan ödeme', gecikmeye: 0, anaparaya: kalan, kalanBorc: 0 });
+    }
+  });
+  st.forEach(function (s) { if (s.dokunuldu && s.acik) tahakkuk(s, bugun); });
+  return {
+    kalemler: st.map(function (s) {
+      return { ad: s.k.ad, dokunuldu: s.dokunuldu, faizToplam: s.faizToplam,
+               odenenToplam: yuvarla((s.k.tabanOdenen || 0) + s.odenenYeni), kapanis: s.kapanis, kalanBorc: borc(s) };
+    }),
+    log: log, fazla: fazla
+  };
+}
+
+// ------------------------------------------------------------------ Aidat dağıtımı (Google tarafı)
+
+/** Başlık satırından ay bloklarını bulur: her biri {ad, ana, vade, tarih, faiz, odenen, borc} sütun indeksleri (0 tabanlı). */
+function aidatBloklari_(baslik) {
+  var h = baslik.map(function (x) { return trLower(String(x)).trim(); });
+  function geri(bas, kosul) { for (var c = bas; c >= 0; c--) if (kosul(h[c])) return c; return -1; }
+  var bloklar = [];
+  for (var c = 0; c < h.length; c++) {
+    if (!/güncel (borç|aidat bakiyesi)/.test(h[c])) continue;
+    var b = { borc: c };
+    b.odenen = geri(c, function (x) { return x === 'ödenen miktar'; });
+    b.faiz = geri(c, function (x) { return x === 'faiz'; });
+    b.tarih = geri(c, function (x) { return x === 'ödeme yapılan tarih'; });
+    b.vade = geri(c, function (x) { return x === 'ödenmesi gereken tarih'; });
+    b.ana = geri(b.vade, function (x) { return /ana para|aidat bakiyesi/.test(x); });
+    if ([b.odenen, b.faiz, b.tarih, b.vade, b.ana].some(function (i) { return i < 0; })) continue;
+    b.ad = /öncesinden/.test(h[c]) ? 'Temmuz 2026 öncesi bakiye' : String(baslik[b.ana]).replace(/\s*ana para\s*/i, '').trim();
+    bloklar.push(b);
+  }
+  var fazla = { tarih: h.indexOf('fazladan yapılan ödeme tarihi'), tutar: h.indexOf('fazladan yapılan ödeme tutarı') };
+  return { bloklar: bloklar, fazla: fazla };
+}
+
+/** Milatta kapalı mı? Tarih yazılmış olsa da borç kalmışsa (eski kısmi ödemeler) açık sayılır. */
+function kalemKapali_(t) {
+  if (!t.tarih) return false;
+  var b = String(t.borc || '').trim();
+  return b === '' || trLower(b) === 'ödendi' || (parseTutar(b) !== null && parseTutar(b) <= 0);
+}
+
+/** Milat anındaki durumu bir kez kaydeder (geri alma ve tekrar hesap için). */
+function aidatBaslangicKaydi_(ss, sekme, yapi) {
+  var bas = ss.getSheetByName(AYAR.SEKME_BASLANGIC);
+  if (bas && bas.getLastRow() > 1) {
+    var kayit = {};
+    bas.getRange(2, 1, bas.getLastRow() - 1, 3).getValues().forEach(function (r) {
+      kayit[r[0]] = { satir: r[1], bloklar: JSON.parse(r[2]) };
+    });
+    return { sekme: bas, kayit: kayit };
+  }
+  if (!bas) bas = ss.insertSheet(AYAR.SEKME_BASLANGIC);
+  var n = sekme.getLastRow();
+  var deger = sekme.getRange(1, 1, n, sekme.getLastColumn()).getValues();
+  var goster = sekme.getRange(1, 1, n, sekme.getLastColumn()).getDisplayValues();
+  var formul = sekme.getRange(1, 1, n, sekme.getLastColumn()).getFormulas();
+  var satirlar = [['Daire', 'Satır', 'Milattaki durum (script kullanır, elle değiştirmeyin)']], kayit = {};
+  for (var r = 1; r < n; r++) {
+    var daire = String(goster[r][0]).trim().toUpperCase();
+    if (!/^[A-Z]{1,2}\d{1,3}$/.test(daire)) continue;
+    var b = yapi.bloklar.map(function (bl) {
+      return { tarih: goster[r][bl.tarih], tarihDeger: deger[r][bl.tarih] instanceof Date ? goster[r][bl.tarih] : deger[r][bl.tarih],
+               odenen: deger[r][bl.odenen], faizFormul: formul[r][bl.faiz] || null, faizDeger: deger[r][bl.faiz],
+               borc: goster[r][bl.borc] };
+    });
+    if (yapi.fazla.tutar >= 0) b.push({ fazla: true, tarih: goster[r][yapi.fazla.tarih], odenen: deger[r][yapi.fazla.tutar] });
+    kayit[daire] = { satir: r + 1, bloklar: b };
+    satirlar.push([daire, r + 1, JSON.stringify(b)]);
+  }
+  bas.getRange(1, 1, satirlar.length, 3).setValues(satirlar);
+  bas.setTabColor('#cc1919');
+  return { sekme: bas, kayit: kayit };
+}
+
+/** Banka_Ham'daki aidat ödemelerini aidat takip sayfasına dağıtır. Her çalışmada baştan hesaplar. */
+function aidatDagitimi_(ss) {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('AIDAT_DAGITIM_KAPALI')) return;
+  var sekme = ss.getSheetByName(AYAR.SEKME_AIDAT);
+  var sutun = sekme.getLastColumn(), n = sekme.getLastRow();
+  var yapi = aidatBloklari_(sekme.getRange(1, 1, 1, sutun).getValues()[0]);
+  var bas = aidatBaslangicKaydi_(ss, sekme, yapi);
+  var milat = gunNo(AYAR.MILAT);
+  var bugun = gunNo(Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy'));
+
+  // Ödemeler
+  var ham = ss.getSheetByName(AYAR.SEKME_HAM), odemeler = {};
+  if (ham.getLastRow() > 1) {
+    ham.getRange(2, 1, ham.getLastRow() - 1, SUTUN_SAYISI).getDisplayValues().forEach(function (r) {
+      var daire = String(r[S.DAIRE]).trim().toUpperCase(), gun = gunNo(r[S.TARIH]);
+      if (r[S.TUR] !== 'Gelir' || !daire || r[S.DURUM] === 'Hariç' || r[S.DURUM] === 'Kontrol bekliyor') return;
+      if (AYAR.AIDAT_KATEGORILERI.indexOf(r[S.KATEGORI]) < 0 || gun === null || gun < milat) return;
+      (odemeler[daire] = odemeler[daire] || []).push({ gun: gun, tutar: parseTutar(r[S.TUTAR]), ref: r[S.ID], saat: r[S.SAAT] });
+    });
+  }
+
+  var deger = sekme.getRange(1, 1, n, sutun).getDisplayValues();
+  var yonetilen = JSON.parse(props.getProperty('AIDAT_YONETILEN') || '{}'), yeniYonetilen = {};
+  var yazilacak = [], logSatir = [];
+  var satirNo = {};
+  for (var i = 1; i < n; i++) satirNo[String(deger[i][0]).trim().toUpperCase()] = i + 1;
+  Object.keys(bas.kayit).forEach(function (daire) {
+    if (!satirNo[daire]) return;
+    var kay = { satir: satirNo[daire], bloklar: bas.kayit[daire].bloklar }, r = kay.satir - 1;  // satır eklenmiş olabilir: koda göre bul
+    var kalemler = yapi.bloklar.map(function (bl, i) {
+      var t = kay.bloklar[i];
+      return { ad: bl.ad, anapara: parseTutar(deger[r][bl.ana]) || 0, vade: gunNo(deger[r][bl.vade]),
+               tabanTarih: kalemKapali_(t) ? gunNo(t.tarih) : null, tabanOdenen: parseTutar(t.odenen) || 0 };
+    });
+    var od = (odemeler[daire] || []).sort(function (a, b) { return a.gun - b.gun || (a.saat < b.saat ? -1 : 1); });
+    var sonuc = aidatDagit(kalemler, od, milat, bugun, AYAR.GECIKME_ORANI);
+    sonuc.kalemler.forEach(function (k, i) {
+      var bl = yapi.bloklar[i], anahtar = daire + ':' + i, t = kay.bloklar[i];
+      if (k.dokunuldu) {
+        yeniYonetilen[anahtar] = true;
+        yazilacak.push([kay.satir, bl.faiz + 1, k.faizToplam]);
+        yazilacak.push([kay.satir, bl.odenen + 1, k.odenenToplam]);
+        yazilacak.push([kay.satir, bl.tarih + 1, k.kapanis !== null ? gunSeri(k.kapanis) : '']);
+      } else if (yonetilen[anahtar]) {
+        // Artık bu kaleme ödeme düşmüyor (ör. satır Hariç yapıldı): milattaki haline döndür
+        yazilacak.push([kay.satir, bl.faiz + 1, t.faizFormul || t.faizDeger]);
+        yazilacak.push([kay.satir, bl.odenen + 1, t.odenen]);
+        yazilacak.push([kay.satir, bl.tarih + 1, t.tarihDeger]);
+      }
+    });
+    var fz = kay.bloklar[yapi.bloklar.length];
+    if (fz && yapi.fazla.tutar >= 0) {
+      var anahtarF = daire + ':fazla';
+      if (sonuc.fazla.length) {
+        yeniYonetilen[anahtarF] = true;
+        var toplam = sonuc.fazla.reduce(function (a, f) { return a + f.tutar; }, parseTutar(fz.odenen) || 0);
+        yazilacak.push([kay.satir, yapi.fazla.tutar + 1, yuvarla(toplam)]);
+        yazilacak.push([kay.satir, yapi.fazla.tarih + 1, gunSeri(sonuc.fazla[sonuc.fazla.length - 1].gun)]);
+      } else if (yonetilen[anahtarF]) {
+        yazilacak.push([kay.satir, yapi.fazla.tutar + 1, fz.odenen]);
+        yazilacak.push([kay.satir, yapi.fazla.tarih + 1, fz.tarih]);
+      }
+    }
+    sonuc.log.forEach(function (l) {
+      logSatir.push([daire, gunMetni(l.gun), l.odeme, l.kalem, l.gecikmeye, l.anaparaya, l.kalanBorc, l.ref]);
+    });
+  });
+
+  // Yalnızca değişen hücreleri yaz (formüllere dokunmadan)
+  var mevcutFormul = sekme.getRange(1, 1, n, sutun).getFormulas(), mevcutDeger = sekme.getRange(1, 1, n, sutun).getValues();
+  yazilacak.forEach(function (y) {
+    var r = y[0] - 1, c = y[1] - 1, v = y[2], hucre = sekme.getRange(y[0], y[1]);
+    if (typeof v === 'string' && v.charAt(0) === '=') { if (mevcutFormul[r][c] !== v) hucre.setFormula(v); return; }
+    var eski = mevcutDeger[r][c];
+    if (eski instanceof Date) eski = gunSeri(Math.floor((eski.getTime() + 43200000) / 86400000));
+    if (mevcutFormul[r][c] || String(eski) !== String(v)) hucre.setValue(v);
+  });
+  props.setProperty('AIDAT_YONETILEN', JSON.stringify(yeniYonetilen));
+
+  var dag = ss.getSheetByName(AYAR.SEKME_DAGITIM) || ss.insertSheet(AYAR.SEKME_DAGITIM);
+  dag.clearContents();
+  var baslik = [['Daire', 'Ödeme tarihi', 'Ödeme tutarı', 'Kalem', 'Gecikmeye giden', 'Anaparaya giden', 'Kalemin kalan borcu', 'Banka satırı (Mesaj ID)']];
+  dag.getRange(1, 1, 1, 8).setValues(baslik).setFontWeight('bold');
+  if (logSatir.length) dag.getRange(2, 1, logSatir.length, 8).setValues(logSatir);
+  dag.setFrozenRows(1);
+  dag.setTabColor('#cc1919');
+}
+
+/** Script'in aidat takip sayfasına yazdığı her şeyi milattaki haline döndürür ve dağıtımı durdurur. */
+function aidatDagitiminiGeriAl() {
+  var ss = SpreadsheetApp.getActive(), props = PropertiesService.getScriptProperties();
+  props.setProperty('AIDAT_YONETILEN_YEDEK', props.getProperty('AIDAT_YONETILEN') || '{}');
+  props.setProperty('AIDAT_DAGITIM_KAPALI', '1');
+  var sekme = ss.getSheetByName(AYAR.SEKME_AIDAT);
+  var yapi = aidatBloklari_(sekme.getRange(1, 1, 1, sekme.getLastColumn()).getValues()[0]);
+  var bas = aidatBaslangicKaydi_(ss, sekme, yapi);
+  var yonetilen = JSON.parse(props.getProperty('AIDAT_YONETILEN') || '{}');
+  var a = sekme.getRange(1, 1, sekme.getLastRow(), 1).getDisplayValues(), satirNo = {};
+  for (var i = 1; i < a.length; i++) satirNo[String(a[i][0]).trim().toUpperCase()] = i + 1;
+  Object.keys(yonetilen).forEach(function (anahtar) {
+    var p = anahtar.split(':');
+    if (!bas.kayit[p[0]] || !satirNo[p[0]]) return;
+    var kay = { satir: satirNo[p[0]], bloklar: bas.kayit[p[0]].bloklar };
+    if (p[1] === 'fazla') {
+      var fz = kay.bloklar[yapi.bloklar.length];
+      sekme.getRange(kay.satir, yapi.fazla.tutar + 1).setValue(fz.odenen);
+      sekme.getRange(kay.satir, yapi.fazla.tarih + 1).setValue(fz.tarih);
+      return;
+    }
+    var bl = yapi.bloklar[+p[1]], t = kay.bloklar[+p[1]];
+    if (t.faizFormul) sekme.getRange(kay.satir, bl.faiz + 1).setFormula(t.faizFormul);
+    else sekme.getRange(kay.satir, bl.faiz + 1).setValue(t.faizDeger);
+    sekme.getRange(kay.satir, bl.odenen + 1).setValue(t.odenen);
+    sekme.getRange(kay.satir, bl.tarih + 1).setValue(t.tarihDeger);
+  });
+  props.setProperty('AIDAT_YONETILEN', '{}');
+  try { SpreadsheetApp.getUi().alert('Aidat takip sayfası milattaki haline döndürüldü. Otomatik dağıtım durduruldu; tekrar açmak için Banka > Aidat dağıtımını aç.'); } catch (e) {}
+}
+
+function aidatDagitiminiAc() {
+  PropertiesService.getScriptProperties().deleteProperty('AIDAT_DAGITIM_KAPALI');
+  aidatDagitimi_(SpreadsheetApp.getActive());
+}
+
 // ------------------------------------------------------------------ Google tarafı
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Banka')
     .addItem('Yeni e-postaları şimdi işle', 'bankaBildirimleriniIsle')
     .addItem('Siteyi şimdi güncelle', 'siteyiGuncelle')
+    .addSeparator()
+    .addItem('Aidat dağıtımını geri al', 'aidatDagitiminiGeriAl')
+    .addItem('Aidat dağıtımını aç', 'aidatDagitiminiAc')
     .addSeparator()
     .addItem('Kurulum (bir kez)', 'kurulum')
     .addToUi();
@@ -265,6 +550,16 @@ function isle_(gun) {
     }
     props.setProperty('HATALI_IDLER', JSON.stringify(hatali.slice(-300)));
     if (hatalar.length || kontrol.length) uyariGonder_(hatalar, kontrol, ss.getUrl());
+    try {
+      aidatDagitimi_(ss);
+    } catch (e) {
+      if (props.getProperty('SON_AIDAT_HATASI') !== String(e.message)) {
+        props.setProperty('SON_AIDAT_HATASI', String(e.message));
+        uyariGonder_(['Aidat dağıtımı hatası: ' + e.message], [], ss.getUrl());
+      }
+      throw e;
+    }
+    props.deleteProperty('SON_AIDAT_HATASI');
     return yeni.length;
   } finally {
     kilit.releaseLock();
@@ -359,5 +654,6 @@ function siteyiGuncelle() {
 // Node.js testleri için (Apps Script'te etkisizdir)
 if (typeof module !== 'undefined') {
   module.exports = { parseTutar: parseTutar, parseBildirim: parseBildirim, daireKodlari: daireKodlari,
-    siniflandir: siniflandir, normAd: normAd, hareketAnahtari: hareketAnahtari };
+    siniflandir: siniflandir, normAd: normAd, hareketAnahtari: hareketAnahtari,
+    aidatDagit: aidatDagit, aidatBloklari_: aidatBloklari_, kalemKapali_: kalemKapali_, gunNo: gunNo, gunMetni: gunMetni };
 }
