@@ -1,0 +1,54 @@
+name: Şeffaflık sitesini derle ve yayınla
+
+on:
+  schedule:
+    - cron: "0 0 * * *"      # her gece 03:00 (Türkiye saati)
+  workflow_dispatch: {}       # Actions sekmesinden "Run workflow" ile elle
+  push:
+    branches: [main]
+    paths: ["templates/**", "scripts/**", "site.config.json", ".github/workflows/site.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test
+        run: python -m unittest discover -s tests -v
+      - name: Sheets verisinden siteyi üret
+        env:
+          SUNUM_CSV_URL: ${{ secrets.SUNUM_CSV_URL }}
+          HAREKETLER_CSV_URL: ${{ secrets.HAREKETLER_CSV_URL }}
+        run: |
+          if [ -z "$SUNUM_CSV_URL" ]; then
+            echo "::warning::SUNUM_CSV_URL secret'ı tanımlı değil; örnek veriyle derleniyor."
+            python scripts/build.py --sunum sample/sunum.csv --hareketler sample/hareketler.csv --sample --out dist
+          else
+            python scripts/build.py --out dist
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
