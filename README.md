@@ -62,7 +62,10 @@ Kuveyt Türk her para giriş/çıkışında denetçinin Gmail'ine bildirim e-pos
 | **Eşleştirme** | GİZLİ, yayınlanmaz | Hesap no → hesap adı, gönderen adı → daire, anahtar kelime → kategori |
 | **Hareketler** | Herkese açık (CSV) | Banka_Ham'dan formülle: Tarih, Hesap, Tür, Kategori, Açıklama ("Aidat ödemesi, B17"), Tutar. Ad içermez |
 
-- Daire kodu önce banka açıklamasında aranır (B17, b-17, B 17), yoksa gönderen adından bulunur.
+- Daire kodu önce banka açıklamasında aranır (B17, b-17, B 17), yoksa gönderen adından bulunur:
+  önce Eşleştirme'de öğrenilmiş gönderenler, sonra **Malik irtibatları** sekmesindeki malik ve kiracı
+  adları (yalnızca okunur, adlar hiçbir yere yazılmaz). Aynı kişinin birden çok dairesi varsa satır
+  Kontrol bekliyor olur ve uyarı e-postası olası daireleri listeler.
   Açıklamada kod bulunduğunda gönderen adı Eşleştirme'ye kendiliğinden eklenir.
 - Bulunamayan hareketler **Kontrol bekliyor** (sarı) olur ve e-postayla bildirilir. Banka_Ham'da
   Daire sütunundan daireyi seçmeniz yeterli; script satırı onaylar ve göndereni öğrenir.

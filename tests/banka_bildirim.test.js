@@ -195,3 +195,27 @@ test('eski usul kısmi ödeme: tarih yazılı ama borç kalmışsa kalem açık 
   assert.strictEqual(B.kalemKapali_({ tarih: '15.11.2026', borc: '-50' }), true);
   assert.strictEqual(B.kalemKapali_({ tarih: '', borc: '1.300' }), false);
 });
+
+test('Malik irtibatları hücresinden adlar çıkarılır (uydurma adlar)', () => {
+  assert.deepStrictEqual(B.adParcala('ZEYNEP KARA (HAKAN KARA), kiracı Murat Ak'), ['ZEYNEP KARA', 'HAKAN KARA', 'MURAT AK']);
+  assert.deepStrictEqual(B.adParcala('SELMA TAN/ORHAN TAN'), ['SELMA TAN', 'ORHAN TAN']);
+  assert.deepStrictEqual(B.adParcala('Deniz Er (temsilcisi Can Su ve Saffet Bey)'), ['DENIZ ER', 'CAN SU']);
+  assert.deepStrictEqual(B.adParcala('ALİ VURAL (01.12.2023) (Kiracısı Ece Şen)'), ['ALI VURAL', 'ECE SEN']);
+});
+
+test('Gönderen adı malik/kiracı ile eşleşir; birden çok daire belirsiz kalır', () => {
+  const M = [['ZEYNEP KARA', 'A3'], ['MURAT AK', 'A3'], ['ALI RIZA TEK', 'B2'], ['ALI RIZA TEK', 'B11'], ['IRINA PAVLOVA', 'B4']];
+  assert.deepStrictEqual(B.malikDaireleri('MURAT AK', M), ['A3']);
+  assert.deepStrictEqual(B.malikDaireleri('Zeynep Nur Kara', M), ['A3']);     // ikinci ad listede yok
+  assert.deepStrictEqual(B.malikDaireleri('PAVLOVA IRINA', M), ['B4']);       // ad/soyad sırası farklı
+  assert.deepStrictEqual(B.malikDaireleri('ALİ RIZA TEK', M), ['B2', 'B11']); // iki dairesi var
+  assert.deepStrictEqual(B.malikDaireleri('MURAT AKIN', M), []);
+  const es = Object.assign({}, ES, { gonderenler: {}, malikler: M });
+  const h = { tur: 'Gelir', aciklama: 'ARALIK AYI AİDAT', karsi: 'MURAT AK', paraBirimi: 'TL' };
+  const s = B.siniflandir(h, es);
+  assert.strictEqual(s.daire, 'A3');
+  assert.strictEqual(s.durum, 'Otomatik');
+  const s2 = B.siniflandir(Object.assign({}, h, { karsi: 'ALI RIZA TEK' }), es);
+  assert.strictEqual(s2.durum, 'Kontrol bekliyor');
+  assert.deepStrictEqual(s2.olasi, ['B2', 'B11']);
+});

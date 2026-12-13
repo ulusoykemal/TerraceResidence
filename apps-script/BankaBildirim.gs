@@ -28,6 +28,7 @@ var AYAR = {
   SEKME_AIDAT: '2026-2027 aidat takip',
   SEKME_BASLANGIC: 'Aidat_Başlangıç',
   SEKME_DAGITIM: 'Aidat dağıtımı',
+  SEKME_MALIK: 'Malik irtibatları',  // gizli; yalnızca gönderen adını daireyle eşleştirmek için okunur
   MILAT: '01.12.2026',      // bu tarihten itibaren ödemeler bankadan işlenir; öncesi elle girilmiş kabul edilir
   AIDAT_KATEGORILERI: ['Aidat', 'Gecikme bedeli'],
   GECIKME_ORANI: 0.05       // aylık, başlayan her 30 gün tam ay sayılır (tablodaki ROUNDUP(gün/30) ile aynı)
@@ -47,6 +48,40 @@ var BILINEN_ALANLAR = ['Tutar', 'Gönderen Bankası', 'Gönderen IBAN', 'Gönder
 function trUpper(s) { return String(s || '').replace(/i/g, 'İ').replace(/ı/g, 'I').toUpperCase(); }
 function trLower(s) { return String(s || '').replace(/I/g, 'ı').replace(/İ/g, 'i').toLowerCase(); }
 function normAd(s) { return trUpper(s).replace(/\s+/g, ' ').trim(); }
+/** Ad karşılaştırması için: büyük harf, Türkçe harfler sadeleşir (bankalar bazen İ/Ş/Ğ'yi düz yazar). */
+function adKatla(s) {
+  return trUpper(s).replace(/İ/g, 'I').replace(/Ş/g, 'S').replace(/Ğ/g, 'G').replace(/Ü/g, 'U')
+    .replace(/Ö/g, 'O').replace(/Ç/g, 'C').replace(/Â/g, 'A').replace(/Î/g, 'I').replace(/Û/g, 'U')
+    .replace(/[^A-Z\s]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+var AD_DOLGU = { KIRACI: 1, KIRACISI: 1, ESI: 1, TEMSILCISI: 1, ABISI: 1, KIZI: 1, OGLU: 1, ODEME: 1, YOLLAYAN: 1,
+  DAMATLARI: 1, DAMADI: 1, BEY: 1, HANIM: 1, VE: 1, ILE: 1 };
+/**
+ * Malik irtibatları hücresindeki serbest metinden kişi adlarını çıkarır.
+ * "MÜNÜRE D. (SÜLEYMAN D.), kiracı Mustafa A." -> ["MUNURE D", "SULEYMAN D", "MUSTAFA A"]
+ * Tek kelimelik adlar (ör. "Saffet Bey") güvenilir olmadığından alınmaz.
+ */
+function adParcala(hucre) {
+  var parcalar = String(hucre || '').split(/[(),\/;]|\s+(?:ve|ile)\s+/i), sonuc = [];
+  parcalar.forEach(function (p) {
+    var k = adKatla(p).split(' ').filter(function (w) { return w.length > 1 && !AD_DOLGU[w]; });
+    if (k.length >= 2) sonuc.push(k.join(' '));
+  });
+  return sonuc;
+}
+/** Gönderen adı listedeki adla aynı kişi mi? Ad+soyad aynıysa (ikinci ad eksik olabilir) ya da listedeki tüm kelimeler gönderende varsa. */
+function adEslesir(gonderen, ad) {
+  var g = adKatla(gonderen).split(' '), a = ad.split(' ');
+  if (g.length < 2 || a.length < 2) return false;
+  if (g[0] === a[0] && g[g.length - 1] === a[a.length - 1]) return true;
+  return a.every(function (w) { return g.indexOf(w) >= 0; });
+}
+/** malikler: [[ad, daire], ...]. Göndereni tanıyan dairelerin tekil listesi. */
+function malikDaireleri(gonderen, malikler) {
+  var d = [];
+  (malikler || []).forEach(function (m) { if (adEslesir(gonderen, m[0]) && d.indexOf(m[1]) < 0) d.push(m[1]); });
+  return d;
+}
 function normHesap(s) { return String(s || '').replace(/[\s']/g, ''); }
 function regexKacis(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
@@ -157,7 +192,7 @@ function daireKodlari(metin, gecerli) {
  * es = {hesaplar:{no:ad}, gonderenler:{AD:daire}, kelimeler:[[kelime,kategori]], daireler:{kod:true}}
  */
 function siniflandir(h, es) {
-  var sonuc = { daire: '', kategori: '', siteAciklama: '', durum: 'Otomatik', ogren: false };
+  var sonuc = { daire: '', kategori: '', siteAciklama: '', durum: 'Otomatik', ogren: false, olasi: [] };
   var metin = trLower(h.aciklama + ' ' + h.karsi);
   for (var i = 0; i < es.kelimeler.length; i++) {
     if (es.kelimeler[i][0] && metin.indexOf(trLower(es.kelimeler[i][0])) >= 0) { sonuc.kategori = es.kelimeler[i][1]; break; }
@@ -169,6 +204,11 @@ function siniflandir(h, es) {
       sonuc.ogren = !!h.karsi && !es.gonderenler[normAd(h.karsi)];
     } else if (kodlar.length === 0 && es.gonderenler[normAd(h.karsi)]) {
       sonuc.daire = es.gonderenler[normAd(h.karsi)];
+    } else if (kodlar.length === 0 && h.karsi) {
+      // Açıklamada daire yoksa: Malik irtibatları'ndaki malik/kiracı adlarıyla karşılaştır
+      var md = malikDaireleri(h.karsi, es.malikler);
+      if (md.length === 1) sonuc.daire = md[0];
+      else sonuc.olasi = md;  // aynı kişinin birden çok dairesi var: sizin seçiminiz gerekir
     }
     if (!sonuc.kategori) sonuc.kategori = sonuc.daire ? 'Aidat' : 'Diğer gelir';
     if (sonuc.daire) sonuc.siteAciklama = sonuc.kategori + ' ödemesi, ' + sonuc.daire;
@@ -536,7 +576,8 @@ function isle_(gun) {
         yeni.push([id, h.tarih, h.saat, h.hesapNo, hesapAdi, h.tur, h.kanal, h.tutar, metinGuvenli_(h.karsi),
           metinGuvenli_(h.karsiBanka), metinGuvenli_(h.aciklama), sn.daire, sn.kategori, sn.siteAciklama,
           sn.durum, metinGuvenli_(msg.getSubject())]);
-        if (sn.durum !== 'Otomatik') kontrol.push(h.tarih + ' ' + h.tur + ' ' + h.tutar + ' ' + h.paraBirimi + ', ' + h.karsi + ': ' + h.aciklama);
+        if (sn.durum !== 'Otomatik') kontrol.push(h.tarih + ' ' + h.tur + ' ' + h.tutar + ' ' + h.paraBirimi + ', ' + h.karsi + ': ' + h.aciklama +
+          (sn.olasi.length ? ' (olası daireler: ' + sn.olasi.join(', ') + ')' : ''));
         mevcut[id] = true;
         islendi = true;
       });
@@ -599,12 +640,36 @@ function eslestirmeOku_(ss) {
       else if (tur === 'kelime' && r[1] && r[3]) es.kelimeler.push([r[1].trim(), r[3].trim()]);
     });
   }
+  es.malikler = malikListesi_(ss);
   var sunum = ss.getSheetByName(AYAR.SEKME_SUNUM);
   sunum.getRange(2, 1, Math.max(sunum.getLastRow() - 1, 1), 1).getDisplayValues().forEach(function (r) {
     var k = String(r[0]).trim().toUpperCase();
     if (/^[A-Z]{1,2}\d{1,3}$/.test(k)) es.daireler[k] = true;
   });
   return es;
+}
+
+/** Malik irtibatları: "Birim NO", malik ve kiracı sütunlarından [ad, daire] listesi. Başlıklar ilk 5 satırda aranır. */
+function malikListesi_(ss) {
+  var sekme = ss.getSheetByName(AYAR.SEKME_MALIK), liste = [];
+  if (!sekme || sekme.getLastRow() < 2) return liste;
+  var v = sekme.getRange(1, 1, sekme.getLastRow(), Math.min(sekme.getLastColumn(), 12)).getDisplayValues();
+  var bas = -1, cBirim = -1, cAd = [];
+  for (var i = 0; i < Math.min(5, v.length) && bas < 0; i++) {
+    v[i].forEach(function (h, j) {
+      var t = adKatla(h);
+      if (/^BIRIM|^DAIRE/.test(t)) cBirim = j;
+      else if (/MALIK|KIRACI/.test(t)) cAd.push(j);
+    });
+    if (cBirim >= 0 && cAd.length) bas = i; else { cBirim = -1; cAd = []; }
+  }
+  if (bas < 0) return liste;
+  for (var r = bas + 1; r < v.length; r++) {
+    var daire = String(v[r][cBirim]).trim().toUpperCase().replace(/[\s-]/g, '');
+    if (!/^[A-Z]{1,2}\d{1,3}$/.test(daire)) continue;
+    cAd.forEach(function (c) { adParcala(v[r][c]).forEach(function (ad) { liste.push([ad, daire]); }); });
+  }
+  return liste;
 }
 
 /** "Kontrol bekliyor" satırında daireyi elle seçtiyseniz: onaylar, açıklamayı doldurur, göndereni öğrenir. */
@@ -667,5 +732,6 @@ function siteyiGuncelle() {
 if (typeof module !== 'undefined') {
   module.exports = { parseTutar: parseTutar, parseBildirim: parseBildirim, daireKodlari: daireKodlari,
     siniflandir: siniflandir, normAd: normAd, hareketAnahtari: hareketAnahtari,
-    aidatDagit: aidatDagit, aidatBloklari_: aidatBloklari_, kalemKapali_: kalemKapali_, gunNo: gunNo, gunMetni: gunMetni };
+    aidatDagit: aidatDagit, aidatBloklari_: aidatBloklari_, kalemKapali_: kalemKapali_, gunNo: gunNo, gunMetni: gunMetni,
+    adKatla: adKatla, adParcala: adParcala, adEslesir: adEslesir, malikDaireleri: malikDaireleri };
 }
