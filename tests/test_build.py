@@ -17,6 +17,14 @@ HAREKET = '''Tarih,Hesap,Tür,Kategori,Açıklama,Tutar
 12.11.2026,Tadilat hesabı,Gelir,Tadilat,Tahsilat,"5.000"
 '''
 
+TCMB = '''<?xml version="1.0" encoding="UTF-8"?>
+<Tarih_Date Tarih="12.12.2026" Date="12/12/2026" Bulten_No="2026/235">
+<Currency CrossOrder="0" Kod="USD" CurrencyCode="USD"><Unit>1</Unit><Isim>ABD DOLARI</Isim><ForexBuying>42.5000</ForexBuying><ForexSelling>42.5800</ForexSelling></Currency>
+<Currency CrossOrder="8" Kod="JPY" CurrencyCode="JPY"><Unit>100</Unit><Isim>JAPON YENİ</Isim><ForexBuying>28.0000</ForexBuying><ForexSelling>28.2</ForexSelling></Currency>
+<Currency CrossOrder="9" Kod="XDR" CurrencyCode="XDR"><Unit>1</Unit><Isim>ÖZEL ÇEKME HAKKI</Isim><ForexBuying></ForexBuying></Currency>
+</Tarih_Date>
+'''
+
 class T(unittest.TestCase):
     def test_amount(self):
         self.assertEqual(build.parse_amount("1.625"), 1625)
@@ -42,6 +50,32 @@ class T(unittest.TestCase):
         bal = {b["account"]: b["balance"] for b in d["balances"]}
         self.assertAlmostEqual(bal["Aidat hesabı"], 10000 + 1300 - 2500.5)
         self.assertEqual(d["tadilat"], {"in": 5000, "out": 0})
+
+    def test_usd_account(self):
+        h = HAREKET + '12.12.2026,Döviz hesabı (USD),Açılış,Devir,Dönem başı bakiye,"1.746,00"\n'
+        d = build.parse_hareketler(h)
+        bal = {b["account"]: b for b in d["balances"]}
+        self.assertEqual(bal["Döviz hesabı (USD)"]["currency"], "USD")
+        self.assertEqual(bal["Döviz hesabı (USD)"]["balance"], 1746)
+        self.assertEqual(bal["Aidat hesabı"]["currency"], "TL")
+        # USD hareketleri TL aylık toplamlarına karışmaz
+        self.assertEqual(sum(m["in"] for m in d["monthly"]), 1300 + 5000)
+        fx = build.parse_tcmb(TCMB)
+        self.assertEqual(fx["date"], "2026-12-12")
+        self.assertEqual(fx["rates"]["USD"], 42.5)
+        self.assertEqual(fx["rates"]["JPY"], 0.28)
+        build.apply_fx(d, fx)
+        self.assertEqual(bal["Döviz hesabı (USD)"]["tl_equiv"], 74205)
+        self.assertEqual(d["fx"]["rates"], {"USD": 42.5})
+        self.assertAlmostEqual(d["total_tl"], 10000 + 1300 - 2500.5 + 5000 + 74205)
+
+    def test_usd_without_rate(self):
+        d = build.parse_hareketler('Tarih,Hesap,Tür,Kategori,Açıklama,Tutar\n12.12.2026,Döviz hesabı (USD),Açılış,Devir,,"1.746"\n')
+        build.apply_fx(d, None)
+        self.assertNotIn("tl_equiv", d["balances"][0])
+        self.assertIsNone(d["fx"])
+        self.assertIsNone(d["total_tl"])
+        self.assertIsNone(build.fetch_tcmb("/olmayan/dosya.xml"))
 
     def test_guard(self):
         with self.assertRaises(SystemExit):

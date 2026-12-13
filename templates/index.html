@@ -41,6 +41,9 @@ section{background:var(--surface);border:1px solid var(--border);border-radius:v
 .kpi{border:1px solid var(--border);border-radius:10px;padding:12px 14px}
 .kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 .kpi .l{color:var(--ink2);font-size:13px}
+.kpi .eq{font-size:15px;font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums;margin:-2px 0 2px}
+.kpi.total{background:var(--page)}
+.fxnote{color:var(--ink2);font-size:12.5px;margin-top:8px;line-height:1.45}
 .chart{position:relative;margin-top:12px}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
 .chart text{fill:var(--ink2);font-size:11px}
@@ -163,6 +166,8 @@ const DATA = /*__DATA__*/null;
 const $ = s => document.querySelector(s);
 const fmt = n => new Intl.NumberFormat('tr-TR',{maximumFractionDigits:0}).format(Math.round(n));
 const tl = n => fmt(n) + ' ₺';
+const money = (n, cur) => !cur || cur === 'TL' ? tl(n) : fmt(n) + ' ' + cur;
+const rateFmt = n => new Intl.NumberFormat('tr-TR',{minimumFractionDigits:4,maximumFractionDigits:4}).format(n);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cfg = DATA.config, dues = DATA.dues, months = dues.months, flats = dues.flats;
 const tip = $('#tip');
@@ -287,13 +292,21 @@ rateChart();
   const L = DATA.ledger, el = $('#ledger');
   if (!L) { el.innerHTML = `<div class="empty">Banka hesabı hareketleri henüz bu sayfaya bağlanmadı. Hesap bakiyeleri, aylık gelir‑gider ve tadilat fonu durumu, hareket tablosu eklendiğinde burada görünecek.</div>`; return; }
   let h = `<div class="sub">${new Date(L.first_date).toLocaleDateString('tr-TR')} – ${new Date(L.last_date).toLocaleDateString('tr-TR')} arası banka hareketleri. Kişi adları gösterilmez.</div>`;
-  h += `<h3 style="margin:14px 0 0;font-size:15px">Hesap bakiyeleri</h3><div class="kpis">` + L.balances.map(b => `<div class="kpi"><div class="v">${tl(b.balance)}</div><div class="l">${esc(b.account)}</div></div>`).join('') + `</div>`;
+  h += `<h3 style="margin:14px 0 0;font-size:15px">Hesap bakiyeleri</h3><div class="kpis">` + L.balances.map(b => {
+    const fx = b.currency && b.currency !== 'TL';
+    return `<div class="kpi"><div class="v">${money(b.balance, b.currency)}</div>` +
+      (fx ? (b.tl_equiv != null ? `<div class="eq">≈ ${tl(b.tl_equiv)}</div>` : `<div class="eq">TL karşılığı şu an hesaplanamadı</div>`) : '') +
+      `<div class="l">${esc(b.account)}</div></div>`; }).join('') +
+    (L.total_tl != null ? `<div class="kpi total"><div class="v">${tl(L.total_tl)}</div><div class="l">Toplam (TL karşılığıyla)</div></div>` : '') + `</div>`;
+  if (L.fx && Object.keys(L.fx.rates).length) h += `<div class="fxnote">Döviz bakiyesinin TL karşılığı ${esc(L.fx.source)} ile hesaplanır: ` +
+    Object.entries(L.fx.rates).map(([c,r]) => `1 ${esc(c)} = ${rateFmt(r)} ₺`).join(', ') +
+    (L.fx.date ? ` (${new Date(L.fx.date).toLocaleDateString('tr-TR')} tarihli kur)` : '') + `. Kur sayfa her güncellendiğinde yenilenir. TL karşılığı bilgi amaçlıdır; dolar bozdurulmadıkça TL hesaba geçmez.</div>`;
   const t = L.tadilat; if (t.in || t.out) h += `<h3 style="margin:16px 0 0;font-size:15px">Tadilat fonu</h3><div class="kpis"><div class="kpi"><div class="v">${tl(t.in)}</div><div class="l">Toplanan (devir dahil)</div></div><div class="kpi"><div class="v">${tl(t.out)}</div><div class="l">Harcanan</div></div><div class="kpi"><div class="v">${tl(t.in - t.out)}</div><div class="l">Kalan</div></div></div>`;
   h += `<h3 style="margin:16px 0 0;font-size:15px">Aylık gelir ve gider</h3><div class="legend"><span><i style="background:var(--s1)"></i>Gelir</span><span><i style="background:var(--s2)"></i>Gider</span></div><div class="chart" id="ioChart"></div>`;
   h += `<details><summary>Tablo olarak göster</summary><div class="tablewrap"><table><tr><th>Ay</th><th class="n">Gelir</th><th class="n">Gider</th><th class="n">Fark</th></tr>` + L.monthly.map(m => `<tr><td>${esc(m.label)}</td><td class="n">${tl(m.in)}</td><td class="n">${tl(m.out)}</td><td class="n">${tl(m.in-m.out)}</td></tr>`).join('') + `</table></div></details>`;
   if (L.cats_out.length) { const max = L.cats_out[0][1];
     h += `<h3 style="margin:16px 0 4px;font-size:15px">Giderlerin dağılımı</h3>` + L.cats_out.map(([c,v]) => `<div class="bar-h"><span>${esc(c)}</span><div class="track"><div class="fill" style="width:${(v/max*100).toFixed(1)}%"></div></div><span class="n">${tl(v)}</span></div>`).join(''); }
-  h += `<details><summary>Son hareketler</summary><div class="tablewrap"><table><tr><th>Tarih</th><th>Hesap</th><th>Kategori</th><th>Açıklama</th><th class="n">Tutar</th></tr>` + L.recent.map(r => `<tr><td>${new Date(r.date).toLocaleDateString('tr-TR')}</td><td>${esc(r.account)}</td><td>${esc(r.category)}</td><td>${esc(r.desc)}</td><td class="n" style="color:${r.kind==='out'?'var(--crit-ink)':'var(--good-ink)'}">${r.kind==='out'?'−':'+'}${tl(r.amount)}</td></tr>`).join('') + `</table></div></details>`;
+  h += `<details><summary>Son hareketler</summary><div class="tablewrap"><table><tr><th>Tarih</th><th>Hesap</th><th>Kategori</th><th>Açıklama</th><th class="n">Tutar</th></tr>` + L.recent.map(r => `<tr><td>${new Date(r.date).toLocaleDateString('tr-TR')}</td><td>${esc(r.account)}</td><td>${esc(r.category)}</td><td>${esc(r.desc)}</td><td class="n" style="color:${r.kind==='out'?'var(--crit-ink)':'var(--good-ink)'}">${r.kind==='out'?'−':'+'}${money(r.amount, r.currency)}</td></tr>`).join('') + `</table></div></details>`;
   el.innerHTML = h;
   ioChart();
 })();

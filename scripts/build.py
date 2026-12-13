@@ -23,6 +23,7 @@ import os
 import re
 import sys
 import urllib.request
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -194,6 +195,77 @@ def parse_sunum(text: str, today: dt.date) -> dict:
     return {"months": months, "flats": flats, "sheet_last_update": last_update}
 
 
+# ---------------------------------------------------------------- Döviz
+
+TCMB_URL = "https://www.tcmb.gov.tr/kurlar/today.xml"
+CURRENCY_RE = [("USD", re.compile(r"\b(usd|dolar)", re.I)),
+               ("EUR", re.compile(r"\b(eur|euro|avro)", re.I))]
+
+
+def account_currency(name: str) -> str:
+    """Hesap adından para birimini çıkarır: 'Döviz hesabı (USD)' -> 'USD'; diğerleri 'TL'."""
+    for code, rx in CURRENCY_RE:
+        if rx.search(tr_lower(name)):
+            return code
+    return "TL"
+
+
+def parse_tcmb(xml_text: str) -> dict:
+    """TCMB today.xml -> {'date': 'YYYY-MM-DD', 'rates': {'USD': 42.5, ...}} (döviz alış kuru)."""
+    root = ET.fromstring(xml_text)
+    d = parse_date(root.get("Tarih", "")) or parse_date((root.get("Date") or "").replace("/", "."))
+    rates = {}
+    for c in root.findall("Currency"):
+        code = c.get("CurrencyCode") or c.get("Kod")
+        try:
+            unit = float((c.findtext("Unit") or "1").strip())
+            buy = float((c.findtext("ForexBuying") or "").strip())
+        except ValueError:
+            continue
+        if code and unit:
+            rates[code] = round(buy / unit, 4)
+    return {"date": d.isoformat() if d else None, "rates": rates, "source": "TCMB döviz alış kuru"}
+
+
+def fetch_tcmb(src: str | None = None) -> dict | None:
+    """Güncel TCMB kurlarını okur; alınamazsa None (site yine derlenir, TL karşılığı gösterilmez)."""
+    src = src or TCMB_URL
+    try:
+        if re.match(r"^https?://", src):
+            req = urllib.request.Request(src, headers={"User-Agent": "Mozilla/5.0 (terrace-transparency-build)"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                text = r.read().decode("utf-8", errors="replace")
+        else:
+            text = Path(src).read_text(encoding="utf-8")
+        fx = parse_tcmb(text)
+        return fx if fx["rates"] else None
+    except Exception as e:  # ağ hatası, bozuk XML vb.
+        print(f"::warning::TCMB kuru alınamadı ({e}); döviz hesapları TL karşılığı olmadan gösterilecek.")
+        return None
+
+
+def apply_fx(ledger: dict | None, fx: dict | None) -> None:
+    """Döviz hesaplarının bakiyesine TL karşılığını ve kur bilgisini ekler."""
+    if not ledger:
+        return
+    total, complete = 0.0, True
+    for b in ledger["balances"]:
+        if b["currency"] == "TL":
+            total += b["balance"]
+            continue
+        rate = (fx or {}).get("rates", {}).get(b["currency"])
+        if rate:
+            b["rate"] = rate
+            b["tl_equiv"] = round(b["balance"] * rate, 2)
+            total += b["tl_equiv"]
+        else:
+            complete = False
+    ledger["fx"] = {"date": fx["date"], "source": fx["source"],
+                    "rates": {b["currency"]: b["rate"] for b in ledger["balances"] if b.get("rate")}} if fx else None
+    has_fx = any(b["currency"] != "TL" for b in ledger["balances"])
+    ledger["total_tl"] = round(total, 2) if has_fx and complete and len(ledger["balances"]) > 1 else None
+
+
 # ---------------------------------------------------------------- Hareketler
 
 HAREKET_COLS = {
@@ -241,12 +313,17 @@ def parse_hareketler(text: str) -> dict:
             "amount": abs(amt),
         })
     tx.sort(key=lambda x: x["date"])
+    for t in tx:
+        t["currency"] = account_currency(t["account"])
 
-    # Hesap bakiyeleri
+    # Hesap bakiyeleri (her hesap kendi para biriminde)
     balances: dict[str, float] = {}
     for t in tx:
         sign = -1 if t["kind"] == "out" else 1
         balances[t["account"]] = balances.get(t["account"], 0.0) + sign * t["amount"]
+
+    # Aylık, kategori ve tadilat toplamları TL'dir; döviz hesabı hareketleri bunlara karıştırılmaz.
+    all_tx, tx = tx, [t for t in tx if t["currency"] == "TL"]
 
     # Aylık gelir/gider
     monthly: dict[str, dict] = {}
@@ -275,16 +352,17 @@ def parse_hareketler(text: str) -> dict:
     tad_out = sum(t["amount"] for t in tx if t["kind"] == "out" and
                   ("tadilat" in tr_lower(t["account"]) or "tadilat" in tr_lower(t["category"])))
 
-    recent = [t for t in reversed(tx) if t["kind"] != "open"][:25]
+    recent = [t for t in reversed(all_tx) if t["kind"] != "open"][:25]
     return {
-        "balances": [{"account": a, "balance": round(b, 2)} for a, b in balances.items()],
+        "balances": [{"account": a, "balance": round(b, 2), "currency": account_currency(a)}
+                     for a, b in balances.items()],
         "monthly": [monthly[k] for k in sorted(monthly)],
         "cats_in": sorted(([k, round(v, 2)] for k, v in cats_in.items()), key=lambda x: -x[1]),
         "cats_out": sorted(([k, round(v, 2)] for k, v in cats_out.items()), key=lambda x: -x[1]),
         "tadilat": {"in": round(tad_in, 2), "out": round(tad_out, 2)},
         "recent": recent,
-        "first_date": tx[0]["date"] if tx else None,
-        "last_date": tx[-1]["date"] if tx else None,
+        "first_date": all_tx[0]["date"] if all_tx else None,
+        "last_date": all_tx[-1]["date"] if all_tx else None,
     }
 
 
@@ -308,6 +386,8 @@ def main() -> None:
     ap.add_argument("--out", default=str(ROOT / "dist"))
     ap.add_argument("--today", default=None, help="YYYY-MM-DD (test için)")
     ap.add_argument("--sample", action="store_true", help="Sayfada 'ÖRNEK VERİ' uyarısı göster")
+    ap.add_argument("--kur", default=os.environ.get("TCMB_KUR_URL") or None,
+                    help="TCMB kur XML'i (URL veya dosya); varsayılan today.xml")
     a = ap.parse_args()
     if not a.sunum:
         sys.exit("--sunum veya SUNUM_CSV_URL gerekli")
@@ -324,6 +404,8 @@ def main() -> None:
         for f in sunum["flats"]:
             f.pop("months", None)
     hareket = parse_hareketler(read_source(a.hareketler)) if a.hareketler else None
+    if hareket and any(b["currency"] != "TL" for b in hareket["balances"]):
+        apply_fx(hareket, fetch_tcmb(a.kur))
     allow = set(config.get("kvkk_allow", []))
     raporlar = reports.load_reports(allow=allow)
 

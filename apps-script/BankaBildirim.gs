@@ -678,6 +678,8 @@ function isle_(gun) {
         if (anahtarlar[anahtar]) { mevcut[id] = true; islendi = true; return; }
         anahtarlar[anahtar] = true;
         var sn = siniflandir(h, es);
+        // Döviz (USD vb.) hareketi TL aidat borcundan otomatik düşülmesin: denetçi kontrol etsin.
+        if (h.paraBirimi !== 'TL' && sn.daire && sn.durum === 'Otomatik') sn.durum = 'Kontrol bekliyor';
         if (sn.ogren) { es.gonderenler[normAd(h.karsi)] = sn.daire; ogrenilen.push([h.karsi, sn.daire]); }
         var hesapAdi = es.hesaplar[normHesap(h.hesapNo)] || ('Hesap ' + h.hesapNo);
         yeni.push([id, h.tarih, h.saat, h.hesapNo, hesapAdi, h.tur, h.kanal, h.tutar, metinGuvenli_(h.karsi),

@@ -48,6 +48,10 @@ Aynı dosyaya `Hareketler` adlı bir sekme açın, ilk satır başlık olsun:
 
 - **Tür**: `Gelir`, `Gider` veya `Açılış` (dönem başı bakiye).
 - Hesap ya da kategori adında "tadilat" geçen satırlar tadilat fonuna sayılır.
+- Hesap adında "USD"/"dolar" (ya da "EUR"/"euro") geçen hesaplar döviz hesabı sayılır: bakiyesi
+  kendi para biriminde, yanında TCMB döviz alış kuruyla (her derlemede `today.xml`'den) TL karşılığı
+  ve kur tarihi gösterilir. Döviz hareketleri TL aylık gelir‑gider ve kategori toplamlarına karışmaz.
+  Kur alınamazsa site yine derlenir, yalnızca TL karşılığı yazılmaz.
 - Bu sekmeyi de CSV olarak yayınlayıp linki `HAREKETLER_CSV_URL` secret'ı olarak ekleyin.
 - Açıklamaya kişi adı yazmayın; gerekirse daire kodu yazın.
 
