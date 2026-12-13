@@ -19,7 +19,7 @@ var AYAR = {
   SEKME_HAM: 'Banka_Ham',
   SEKME_ESLESTIRME: 'Eşleştirme',
   SEKME_SUNUM: 'Sunum2027',
-  ETIKET: 'Banka/Islendi',
+  ETIKET: 'Banka hareketleri',  // işlenen bildirimler bu etikete taşınır, okundu yapılır, gelen kutusundan çıkar
   GITHUB_REPO: 'ulusoykemal/TerraceResidence',
   GITHUB_WORKFLOW: 'site.yml',
   GITHUB_REF: 'main',
@@ -508,14 +508,19 @@ function isle_(gun) {
 
     var threads = GmailApp.search('from:' + AYAR.GONDEREN + ' newer_than:' + gun + 'd', 0, 200);
     var yeni = [], kontrol = [], hatalar = [], ogrenilen = [];
+    var tasinacak = [];
     threads.forEach(function (th) {
-      var islendi = false;
+      var islendi = false, sorunlu = false;
       th.getMessages().forEach(function (msg) {
         var id = msg.getId();
         if (mevcut[id]) { islendi = true; return; }
         var h = parseBildirim(msg.getSubject(), msg.getPlainBody());
         if (!h) return; // doğrulama, ekstre vb.: hareket değil
+        // Aynı gönderenden gelen kişisel hesap bildirimleri (site hesabı değil) hiç işlenmez, dokunulmaz.
+        if (h.hesapNo && !es.hesaplar[normHesap(h.hesapNo)]) return;
+        if (!h.hesapNo && /fatura/i.test(msg.getSubject())) return;
         if (h.eksik.length) {
+          sorunlu = true;  // okunamayan e-posta gelen kutusunda kalsın
           if (hatali.indexOf(id) < 0) {
             hatalar.push(msg.getSubject() + ' (' + msg.getDate() + '): eksik ' + h.eksik.join(', '));
             hatali.push(id);
@@ -535,7 +540,7 @@ function isle_(gun) {
         mevcut[id] = true;
         islendi = true;
       });
-      if (islendi) th.addLabel(etiket);
+      if (islendi && !sorunlu) tasinacak.push(th);
     });
 
     if (yeni.length) {
@@ -543,6 +548,13 @@ function isle_(gun) {
       ham.getRange(ham.getLastRow() + 1, 1, yeni.length, SUTUN_SAYISI).setValues(yeni);
       props.setProperty('BEKLEYEN_YAYIN', String(Date.now()));
     }
+    // Tabloya yazıldıktan sonra: etiketle, okundu yap, gelen kutusundan çıkar.
+    // (Arama gelen kutusuna/okunmamışlığa bakmadığı için bu, işlemeyi etkilemez; tekrar Mesaj ID ile engellenir.)
+    tasinacak.forEach(function (th) {
+      th.addLabel(etiket);
+      if (th.isUnread()) th.markRead();
+      if (th.isInInbox()) th.moveToArchive();
+    });
     if (ogrenilen.length) {
       var esSekme = ss.getSheetByName(AYAR.SEKME_ESLESTIRME);
       var not = 'Otomatik öğrenildi ' + Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy');
