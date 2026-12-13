@@ -254,3 +254,34 @@ test('İki daireli malik: bir aidattan fazlası diğer dairenin borcuna gider', 
   assert.strictEqual(ac(r, 'B2', 'Ocak').kalanBorc, 0);
   assert.strictEqual(ac(r, 'B11', 'Aralık').dokunuldu, false);
 });
+
+test('A blok: belediye numarası (dükkanlar AA/AB, daireler 1-12) malik bilgisiyle tapuya çevrilir', () => {
+  const daireler = {}; for (let i = 1; i <= 14; i++) daireler['A' + i] = true; daireler.B17 = true;
+  assert.deepStrictEqual(B.daireKodlari('AB dükkan kirası', daireler), ['A2']);
+  assert.deepStrictEqual(B.daireKodlari('a blok b dükkanı aidat', daireler), ['A2']);
+  assert.deepStrictEqual(B.daireKodlari('A/B blok ortak', daireler).includes('A2'), false);
+  assert.strictEqual(B.belediyeNoTapu('A3', daireler), 'A5');
+  assert.strictEqual(B.belediyeNoTapu('A13', daireler), '');
+  assert.strictEqual(B.belediyeNoTapu('B3', daireler), '');
+  const M = [['ZEYNEP KARA', 'A5', true], ['MURAT AK', 'A3', false], ['DENIZ ER', 'B17', true]];
+  const es = { hesaplar: {}, gonderenler: {}, kelimeler: [], daireler, malikler: M };
+  const h = (karsi, aciklama) => ({ tur: 'Gelir', karsi, aciklama, paraBirimi: 'TL' });
+  // A5 maliki "A3" yazdı: belediye numarası, A5'e kaydedilir ve not düşülür
+  let s = B.siniflandir(h('ZEYNEP KARA', 'A3 aralık aidat'), es);
+  assert.strictEqual(s.daire, 'A5'); assert.strictEqual(s.durum, 'Otomatik'); assert.ok(s.not);
+  // A3 kiracısı "A3" yazdı: doğru, olduğu gibi
+  s = B.siniflandir(h('MURAT AK', 'A3 aralık aidat'), es);
+  assert.strictEqual(s.daire, 'A3'); assert.strictEqual(s.not, undefined);
+  // Tanınmayan biri "A3" yazdı: A3 mü A5 mi belli değil
+  s = B.siniflandir(h('YABANCI KISI', 'A3 aralık aidat'), es);
+  assert.strictEqual(s.durum, 'Kontrol bekliyor'); assert.deepStrictEqual(s.olasi, ['A3', 'A5']);
+  // Tanınmayan biri ama açıklamada malik adı var
+  s = B.siniflandir(h('YABANCI KISI', 'A3 Zeynep Kara aralık'), es);
+  assert.strictEqual(s.daire, 'A5');
+  // A13/A14 belediye numarasında yok: tapu kabul edilir
+  s = B.siniflandir(h('YABANCI KISI', 'A13 aidat'), es);
+  assert.strictEqual(s.daire, 'A13');
+  // B17 maliki A3 yazdı (başkasının dairesi olabilir): kontrol
+  s = B.siniflandir(h('DENIZ ER', 'A13 aidat'), es);
+  assert.strictEqual(s.durum, 'Kontrol bekliyor'); assert.deepStrictEqual(s.olasi, ['A13', 'B17']);
+});

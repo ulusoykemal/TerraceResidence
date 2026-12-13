@@ -66,6 +66,11 @@ Kuveyt Türk her para giriş/çıkışında denetçinin Gmail'ine bildirim e-pos
   önce Eşleştirme'de öğrenilmiş gönderenler, sonra **Malik irtibatları** sekmesindeki malik ve kiracı
   adları (yalnızca okunur, adlar hiçbir yere yazılmaz). Aynı ad birden çok dairede kiracı vb. olarak
   geçiyorsa satır Kontrol bekliyor olur ve uyarı e-postası olası daireleri listeler.
+- Açıklamadaki daire kodu malik/kiracı/öğrenilmiş gönderen bilgisiyle çapraz kontrol edilir; çelişirse satır
+  Kontrol bekliyor olur. **A blok:** tapu numarası esastır (dükkanlar A1–A2, daireler A3–A14). Belediye kaydı
+  dükkanları AA/AB, daireleri 1–12 diye numaralar; açıklamada A1–A12 yazan ödeme, ödeyen iki fazla numaralı
+  dairenin malik/kiracısıysa o daireye kaydedilir (uyarı e-postasında bilgi olarak geçer). Ödeyen
+  tanınmıyorsa A1–A12 kodları Kontrol bekliyor olur. AA/AB ve "a/b dükkanı" A1/A2 olarak okunur.
 - **Birden çok dairesi olan malik** (Malik irtibatları'nın malik sütununda adı birden çok dairede geçen)
   ödeme yaptığında ödeme bu dairelerin ortak havuzuna gider: önce açıklamada yazan dairenin vadesi gelmiş
   borçları, kalanı diğer dairelerin vadesi gelmiş borçları (en eski önce), en son gelecek aylar peşin.

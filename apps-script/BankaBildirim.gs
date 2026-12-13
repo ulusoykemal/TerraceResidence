@@ -76,6 +76,29 @@ function adEslesir(gonderen, ad) {
   if (g[0] === a[0] && g[g.length - 1] === a[a.length - 1]) return true;
   return a.every(function (w) { return g.indexOf(w) >= 0; });
 }
+function birlesim(listeler) {
+  var d = [];
+  listeler.forEach(function (l) { l.forEach(function (x) { if (x && d.indexOf(x) < 0) d.push(x); }); });
+  return d;
+}
+/** Açıklamada adı (tüm kelimeleriyle) geçen malik/kiracıların daireleri. "B32 Anna Kulyba Kasım aidatı" -> B32 */
+function aciklamaDaireleri(metin, malikler) {
+  var t = ' ' + adKatla(metin) + ' ', d = [];
+  (malikler || []).forEach(function (m) {
+    if (m[0].split(' ').every(function (w) { return t.indexOf(' ' + w + ' ') >= 0; }) && d.indexOf(m[1]) < 0) d.push(m[1]);
+  });
+  return d;
+}
+/**
+ * A blokta belediye kaydı dükkanları AA/AB, daireleri 1-12 diye numaralar; tapuda (esas alınan) dükkanlar A1-A2,
+ * daireler A3-A14'tür. Açıklamadaki A1-A12, belediye numarasıyla yazılmışsa tapuda iki fazlasıdır.
+ */
+function belediyeNoTapu(kod, gecerli) {
+  var m = /^A(\d+)$/.exec(kod);
+  if (!m || +m[1] > 12) return '';
+  var t = 'A' + (+m[1] + 2);
+  return gecerli[t] ? t : '';
+}
 /**
  * malikler: [[ad, daire, malikMi], ...]. Göndereni tanıyan dairelerin tekil listesi.
  * yalnizMalik: kiracıları sayma (birden çok dairesi olan malikin ödemesi daireleri arasında paylaştırılır).
@@ -177,6 +200,9 @@ function daireKodlari(metin, gecerli) {
     new RegExp('([a-z])\\s*[\\/-]?\\s*blo[kğ][^0-9]{0,25}?(\\d{1,3})(?![0-9])', 'g'),               // b blok 31, B/ blok,Daire:1
     new RegExp('(?:^|[^' + H + '])0*(\\d{1,3})\\s*[-\\/]?\\s*([a-z])(?:\\s*blo[kğ]|[^a-zçğıöşü])', 'g')   // 13a blok, 13 A blok
   ];
+  // Belediye kaydındaki dükkan kodları: AA = A1, AB = A2 (tapu); "a dükkanı", "b dükkan" da aynı
+  var dk = /(?:^|[^a-zçğıöşü0-9])a-?([ab])(?![a-zçğıöşü0-9])|(?:^|[^a-zçğıöşü0-9])([ab])\s+dükkan/g;
+  while ((m = dk.exec(t)) !== null) ekle('A', (m[1] || m[2]) === 'a' ? 1 : 2);
   for (var k = 0; k < kaliplar.length; k++) {
     while ((m = kaliplar[k].exec(t)) !== null) {
       if (k === 2) ekle(m[2], m[1]); else ekle(m[1], m[2]);
@@ -205,16 +231,35 @@ function siniflandir(h, es) {
   }
   if (h.tur === 'Gelir') {
     var kodlar = daireKodlari(h.aciklama, es.daireler);
+    var ogrenilen = h.karsi ? es.gonderenler[normAd(h.karsi)] : '';
+    var adGon = h.karsi ? malikDaireleri(h.karsi, es.malikler) : [];
+    // Bu ödemeyi tanıyan daireler: öğrenilmiş gönderen, gönderenin adı, açıklamada geçen malik/kiracı adı
+    var tanidik = birlesim([ogrenilen ? [ogrenilen] : [], adGon, aciklamaDaireleri(h.aciklama, es.malikler)]);
     if (kodlar.length === 1) {
-      sonuc.daire = kodlar[0];
-      sonuc.ogren = !!h.karsi && !es.gonderenler[normAd(h.karsi)];
-    } else if (kodlar.length === 0 && es.gonderenler[normAd(h.karsi)]) {
-      sonuc.daire = es.gonderenler[normAd(h.karsi)];
-    } else if (kodlar.length === 0 && h.karsi) {
+      var kod = kodlar[0], tapu = belediyeNoTapu(kod, es.daireler);
+      if (tapu && !tanidik.length) {
+        // A blok: "A3" belediye numarasıyla A5 de olabilir; kimin ödediği bilinmiyor
+        sonuc.olasi = [kod, tapu];
+      } else if (!tanidik.length || tanidik.indexOf(kod) >= 0) {
+        sonuc.daire = kod;
+      } else if (tapu && tanidik.indexOf(tapu) >= 0) {
+        sonuc.daire = tapu;
+        sonuc.not = 'Açıklamada ' + kod + ' yazıyor; belediye numarası sayıldı, malik/kiracı bilgisine göre ' + tapu + ' kaydedildi.';
+      } else {
+        sonuc.olasi = [kod].concat(tanidik);  // açıklamadaki daire ile ödeyenin dairesi farklı
+      }
+      if (sonuc.daire) sonuc.ogren = !!h.karsi && !ogrenilen;
+    } else if (kodlar.length > 1) {
+      var ortak = kodlar.filter(function (k) { return tanidik.indexOf(k) >= 0; });
+      if (ortak.length === 1) sonuc.daire = ortak[0];
+      else sonuc.olasi = kodlar;
+    } else if (ogrenilen) {
+      sonuc.daire = ogrenilen;
+    } else if (h.karsi || tanidik.length) {
       // Açıklamada daire yoksa: Malik irtibatları'ndaki malik/kiracı adlarıyla karşılaştır
-      var md = malikDaireleri(h.karsi, es.malikler);
+      var md = adGon.length ? adGon : tanidik;
       if (md.length === 1) sonuc.daire = md[0];
-      else if (md.length > 1 && malikDaireleri(h.karsi, es.malikler, true).length === md.length) {
+      else if (md.length > 1 && adGon.length && malikDaireleri(h.karsi, es.malikler, true).length === md.length) {
         // Birden çok dairenin maliki: ödeme dağıtımda bu daireler arasında paylaştırılır
         sonuc.daire = md[0];
         sonuc.daireler = md;
@@ -609,7 +654,7 @@ function isle_(gun) {
     var etiket = GmailApp.getUserLabelByName(AYAR.ETIKET) || GmailApp.createLabel(AYAR.ETIKET);
 
     var threads = GmailApp.search('from:' + AYAR.GONDEREN + ' newer_than:' + gun + 'd', 0, 200);
-    var yeni = [], kontrol = [], hatalar = [], ogrenilen = [];
+    var yeni = [], kontrol = [], hatalar = [], ogrenilen = [], bilgi = [];
     var tasinacak = [];
     threads.forEach(function (th) {
       var islendi = false, sorunlu = false;
@@ -638,6 +683,7 @@ function isle_(gun) {
         yeni.push([id, h.tarih, h.saat, h.hesapNo, hesapAdi, h.tur, h.kanal, h.tutar, metinGuvenli_(h.karsi),
           metinGuvenli_(h.karsiBanka), metinGuvenli_(h.aciklama), sn.daire, sn.kategori, sn.siteAciklama,
           sn.durum, metinGuvenli_(msg.getSubject())]);
+        if (sn.not) bilgi.push(h.tarih + ' ' + h.tutar + ' ' + h.paraBirimi + ', ' + h.karsi + ': ' + sn.not);
         if (sn.durum !== 'Otomatik') kontrol.push(h.tarih + ' ' + h.tur + ' ' + h.tutar + ' ' + h.paraBirimi + ', ' + h.karsi + ': ' + h.aciklama +
           (sn.olasi.length ? ' (olası daireler: ' + sn.olasi.join(', ') + ')' : ''));
         mevcut[id] = true;
@@ -664,7 +710,7 @@ function isle_(gun) {
       ogrenilen.forEach(function (o) { esSekme.appendRow(['Gönderen', metinGuvenli_(o[0]), o[1], '', not]); });
     }
     props.setProperty('HATALI_IDLER', JSON.stringify(hatali.slice(-300)));
-    if (hatalar.length || kontrol.length) uyariGonder_(hatalar, kontrol, ss.getUrl());
+    if (hatalar.length || kontrol.length || bilgi.length) uyariGonder_(hatalar, kontrol, ss.getUrl(), bilgi);
     try {
       aidatDagitimi_(ss);
     } catch (e) {
@@ -760,8 +806,9 @@ function elleDuzeltilenleriOgren_(ham, es, ss) {
   }
 }
 
-function uyariGonder_(hatalar, kontrol, url) {
+function uyariGonder_(hatalar, kontrol, url, bilgi) {
   var govde = '';
+  if (bilgi && bilgi.length) govde += 'Bilgi: daire numarası malik/kiracı kaydına göre düzeltilen ödemeler:\n- ' + bilgi.join('\n- ') + '\n\n';
   if (hatalar.length) govde += 'Okunamayan banka e-postaları (format değişmiş olabilir):\n- ' + hatalar.join('\n- ') + '\n\n';
   if (kontrol.length) govde += 'Kontrol bekleyen hareketler (Banka_Ham sekmesinde sarı satırlar). Daireyi veya kategoriyi seçmeniz yeterli:\n- ' + kontrol.join('\n- ') + '\n\n';
   govde += url;
@@ -793,7 +840,7 @@ function siteyiGuncelle() {
 // Node.js testleri için (Apps Script'te etkisizdir)
 if (typeof module !== 'undefined') {
   module.exports = { parseTutar: parseTutar, parseBildirim: parseBildirim, daireKodlari: daireKodlari,
-    siniflandir: siniflandir, normAd: normAd, hareketAnahtari: hareketAnahtari,
+    siniflandir: siniflandir, belediyeNoTapu: belediyeNoTapu, aciklamaDaireleri: aciklamaDaireleri, normAd: normAd, hareketAnahtari: hareketAnahtari,
     aidatDagit: aidatDagit, aidatBloklari_: aidatBloklari_, kalemKapali_: kalemKapali_, gunNo: gunNo, gunMetni: gunMetni,
     adKatla: adKatla, adParcala: adParcala, adEslesir: adEslesir, malikDaireleri: malikDaireleri };
 }
