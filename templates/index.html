@@ -66,6 +66,14 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .search{display:flex;gap:8px;margin-top:10px}
 .search input{flex:1;max-width:220px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);font-size:15px}
 #flatDetail{margin-top:12px}
+.grid{position:relative}
+.fdi{grid-column:1/-1;position:relative;border:1px solid var(--s1);border-radius:10px;padding:10px 12px;margin:4px 0 6px;background:var(--surface);animation:fdi .18s ease-out}
+.fdi::before{content:"";position:absolute;top:-7px;left:var(--ax,24px);width:12px;height:12px;background:var(--surface);border-left:1px solid var(--s1);border-top:1px solid var(--s1);transform:translateX(-6px) rotate(45deg)}
+.fdi .x{position:absolute;top:6px;right:6px;border:0;background:none;font-size:20px;line-height:1;color:var(--ink2);cursor:pointer;padding:4px 8px}
+.fdi table{margin-top:4px}
+.fdi td{padding:5px 4px} .fdi .pill{white-space:nowrap}
+@keyframes fdi{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.fdi{animation:none}}
 .pill{display:inline-block;font-size:12px;border-radius:999px;padding:1px 8px;border:1px solid var(--border)}
 .pill.ok{color:var(--good-ink);border-color:var(--good)} .pill.c{color:var(--crit-ink);border-color:var(--crit)} .pill.f{color:var(--ink2)}
 .pay{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:10px}
@@ -114,7 +122,7 @@ footer{color:var(--ink2);font-size:12px;padding:8px 0 32px}
 
   <section id="daireler">
     <h2>Daire durumları</h2>
-    <div class="sub">Daireler yalnızca blok ve daire koduyla gösterilir. Kendi dairenizin ay ay durumunu görmek için koduna dokunun ya da aşağıya yazın.</div>
+    <div class="sub">Daireler yalnızca blok ve daire koduyla gösterilir. Kendi dairenizin ay ay durumunu görmek için koduna dokunun ya da aşağıya yazın; bilgiler dokunduğunuz dairenin hemen altında açılır.</div>
     <div class="search"><input id="flatSearch" placeholder="Daire kodu, ör. B12" autocomplete="off" inputmode="text"></div>
     <div class="keyrow">
       <span><span class="pill ok">✓ Borcu yok</span></span>
@@ -233,10 +241,24 @@ rateChart();
     `<div class="block"><h3>${esc(b)} Blok</h3><div class="grid">` +
     list.map(f => { const c = cls(f); return `<button class="flat ${c}" data-code="${esc(f.code)}" aria-label="${esc(f.code)}"><b>${esc(f.code)}</b><span class="s">${sym[c]} ${f.overdue_amount > 0 ? fmt(f.overdue_amount) : ''}</span></button>`; }).join('') +
     `</div></div>`).join('');
-  function detail(code){
+  let openCode = null;
+  function place(btn, panel){
+    // Paneli, tıklanan dairenin bulunduğu satırın hemen altına yerleştir.
+    const grid = btn.parentElement, top = btn.offsetTop;
+    const row = [...grid.querySelectorAll('.flat')].filter(b => b.offsetTop === top);
+    row[row.length - 1].after(panel);
+    panel.style.setProperty('--ax', (btn.offsetLeft + btn.offsetWidth / 2) + 'px');
+  }
+  function close(){
+    document.querySelector('.fdi')?.remove(); openCode = null;
+    document.querySelectorAll('.flat.sel').forEach(b => { b.classList.remove('sel'); b.setAttribute('aria-expanded', 'false'); });
+  }
+  function detail(code, fromTap){
     const f = flats.find(x => x.code.toUpperCase() === code.toUpperCase());
-    document.querySelectorAll('.flat').forEach(b => b.classList.toggle('sel', b.dataset.code === f?.code));
-    if (!f) { $('#flatDetail').innerHTML = code ? `<div class="empty">“${esc(code)}” kodlu daire bulunamadı.</div>` : ''; return; }
+    if (!f) { close(); $('#flatDetail').innerHTML = code ? `<div class="empty">“${esc(code)}” kodlu daire bulunamadı.</div>` : ''; return; }
+    $('#flatDetail').innerHTML = '';
+    if (fromTap && openCode === f.code) { close(); return; }
+    close();
     const rows = months.map((m,i) => { const s = f.months[i];
       const st = s.paid ? '<span class="pill ok">✓ Ödendi</span>' : s.paid === false ? (m.overdue ? `<span class="pill c">‼ ${tl(s.due)}</span>` : `<span class="pill f">${tl(s.due)} · vadesi ${new Date(m.due).toLocaleDateString('tr-TR')}</span>`) : '–';
       return `<tr><td>${esc(m.label)}</td><td>${st}</td></tr>`; }).join('');
@@ -244,10 +266,19 @@ rateChart();
     if (f.old > 0) extra.push(`<tr><td>19 Temmuz 2026 öncesinden aidat bakiyesi</td><td><span class="pill c">${tl(f.old)}</span></td></tr>`);
     if (f.tadilat > 0) extra.push(`<tr><td>Tadilat planı borcu</td><td><span class="pill c">${tl(f.tadilat)}</span></td></tr>`);
     if (f.extra > 0) extra.push(`<tr><td>Fazladan yapılan ödeme</td><td><span class="pill ok">${tl(f.extra)}</span></td></tr>`);
-    $('#flatDetail').innerHTML = `<h3 style="margin:0 0 4px">${esc(f.code)}</h3><div class="sub">Vadesi geçmiş toplam: <b>${tl(f.overdue_amount)}</b></div><div class="tablewrap"><table>${extra.join('')}${rows}</table></div>`;
+    const btn = [...document.querySelectorAll('.flat')].find(b => b.dataset.code === f.code);
+    const panel = document.createElement('div');
+    panel.className = 'fdi'; panel.id = 'fdi'; panel.setAttribute('role', 'region'); panel.setAttribute('aria-label', `${f.code} aidat durumu`);
+    panel.innerHTML = `<button class="x" aria-label="Kapat">×</button><h3 style="margin:0 0 4px">${esc(f.code)}</h3><div class="sub">Vadesi geçmiş toplam: <b>${tl(f.overdue_amount)}</b></div><div class="tablewrap"><table>${extra.join('')}${rows}</table></div>`;
+    panel.querySelector('.x').addEventListener('click', () => { const b = btn; close(); b.focus(); });
+    btn.classList.add('sel'); btn.setAttribute('aria-expanded', 'true'); btn.setAttribute('aria-controls', 'fdi');
+    place(btn, panel); openCode = f.code;
+    const r = panel.getBoundingClientRect();
+    if (r.bottom > innerHeight) panel.scrollIntoView({block: r.height > innerHeight - 80 ? 'start' : 'end', behavior: 'smooth'});
   }
-  $('#blocks').addEventListener('click', e => { const b = e.target.closest('.flat'); if (b) { $('#flatSearch').value = b.dataset.code; detail(b.dataset.code); }});
+  $('#blocks').addEventListener('click', e => { const b = e.target.closest('.flat'); if (b) { $('#flatSearch').value = b.dataset.code; detail(b.dataset.code, true); }});
   $('#flatSearch').addEventListener('input', e => detail(e.target.value.trim()));
+  addEventListener('resize', () => { const p = document.querySelector('.fdi'), b = document.querySelector('.flat.sel'); if (p && b) { p.remove(); place(b, p); } });
   const h = decodeURIComponent(location.hash.slice(1)); if (/^[A-Za-z]{1,2}\d+$/.test(h)) { $('#flatSearch').value = h; detail(h); }
 })();
 
