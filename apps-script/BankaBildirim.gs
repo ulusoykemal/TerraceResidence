@@ -516,6 +516,9 @@ function isle_(gun) {
         if (mevcut[id]) { islendi = true; return; }
         var h = parseBildirim(msg.getSubject(), msg.getPlainBody());
         if (!h) return; // doğrulama, ekstre vb.: hareket değil
+        // Aynı gönderenden gelen kişisel hesap bildirimleri (site hesabı değil) hiç işlenmez, dokunulmaz.
+        if (h.hesapNo && !es.hesaplar[normHesap(h.hesapNo)]) return;
+        if (!h.hesapNo && /fatura/i.test(msg.getSubject())) return;
         if (h.eksik.length) {
           sorunlu = true;  // okunamayan e-posta gelen kutusunda kalsın
           if (hatali.indexOf(id) < 0) {
