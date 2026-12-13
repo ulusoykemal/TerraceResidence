@@ -75,6 +75,8 @@
     ["Eylül", 74328.96, 51381.38],
     ["Ekim", 45630.00, 42220.36]
   ],
+  "bank_monthly_fx": {"Eylül": 19108.96},
+  "bank_monthly_fx_note": "Döviz bozdurma (dolar hesabından TL hesabına dönüşüm); yeni bir gelir değildir.",
   "opening_balance": 150589.22,
   "closing_balance": 45841.38,
   "bank_note": "Dönem içinde yapılan ödemeler, hesaba giren paralardan 104.747,84 TL daha fazladır. Ağustos ayındaki yüksek çıkış bu azalışta belirleyicidir.",
