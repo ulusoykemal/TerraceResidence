@@ -195,3 +195,93 @@ test('eski usul kısmi ödeme: tarih yazılı ama borç kalmışsa kalem açık 
   assert.strictEqual(B.kalemKapali_({ tarih: '15.11.2026', borc: '-50' }), true);
   assert.strictEqual(B.kalemKapali_({ tarih: '', borc: '1.300' }), false);
 });
+
+test('Malik irtibatları hücresinden adlar çıkarılır (uydurma adlar)', () => {
+  assert.deepStrictEqual(B.adParcala('ZEYNEP KARA (HAKAN KARA), kiracı Murat Ak'), ['ZEYNEP KARA', 'HAKAN KARA', 'MURAT AK']);
+  assert.deepStrictEqual(B.adParcala('SELMA TAN/ORHAN TAN'), ['SELMA TAN', 'ORHAN TAN']);
+  assert.deepStrictEqual(B.adParcala('Deniz Er (temsilcisi Can Su ve Saffet Bey)'), ['DENIZ ER', 'CAN SU']);
+  assert.deepStrictEqual(B.adParcala('ALİ VURAL (01.12.2023) (Kiracısı Ece Şen)'), ['ALI VURAL', 'ECE SEN']);
+});
+
+test('Gönderen adı malik/kiracı ile eşleşir; birden çok daire belirsiz kalır', () => {
+  const M = [['ZEYNEP KARA', 'A3', true], ['MURAT AK', 'A3', false], ['ALI RIZA TEK', 'B2', true], ['ALI RIZA TEK', 'B11', true],
+    ['IRINA PAVLOVA', 'B4', true], ['CAN SU', 'B5', false], ['CAN SU', 'B6', false]];
+  assert.deepStrictEqual(B.malikDaireleri('MURAT AK', M), ['A3']);
+  assert.deepStrictEqual(B.malikDaireleri('Zeynep Nur Kara', M), ['A3']);     // ikinci ad listede yok
+  assert.deepStrictEqual(B.malikDaireleri('PAVLOVA IRINA', M), ['B4']);       // ad/soyad sırası farklı
+  assert.deepStrictEqual(B.malikDaireleri('ALİ RIZA TEK', M), ['B2', 'B11']); // iki dairesi var
+  assert.deepStrictEqual(B.malikDaireleri('MURAT AKIN', M), []);
+  const es = Object.assign({}, ES, { gonderenler: {}, malikler: M });
+  const h = { tur: 'Gelir', aciklama: 'ARALIK AYI AİDAT', karsi: 'MURAT AK', paraBirimi: 'TL' };
+  const s = B.siniflandir(h, es);
+  assert.strictEqual(s.daire, 'A3');
+  assert.strictEqual(s.durum, 'Otomatik');
+  // İki dairenin maliki: ilk daireye yazılır, açıklamada ikisi görünür, dağıtımda paylaştırılır
+  const s2 = B.siniflandir(Object.assign({}, h, { karsi: 'ALI RIZA TEK' }), es);
+  assert.strictEqual(s2.durum, 'Otomatik');
+  assert.strictEqual(s2.daire, 'B2');
+  assert.strictEqual(s2.siteAciklama, 'Aidat ödemesi, B2 ve B11');
+  // İki dairede kiracı olarak geçen ad: belirsiz, kontrol bekler
+  const s3 = B.siniflandir(Object.assign({}, h, { karsi: 'CAN SU' }), es);
+  assert.strictEqual(s3.durum, 'Kontrol bekliyor');
+  assert.deepStrictEqual(s3.olasi, ['B5', 'B6']);
+});
+
+test('İki daireli malik: bir aidattan fazlası diğer dairenin borcuna gider', () => {
+  const g = B.gunNo;
+  const k = () => [
+    { daire: 'B2', ad: 'Aralık', anapara: 1300, vade: g('01.12.2026'), tabanTarih: null, tabanOdenen: 0 },
+    { daire: 'B2', ad: 'Ocak', anapara: 1300, vade: g('01.01.2027'), tabanTarih: null, tabanOdenen: 0 },
+    { daire: 'B11', ad: 'Aralık', anapara: 1300, vade: g('01.12.2026'), tabanTarih: null, tabanOdenen: 0 },
+    { daire: 'B11', ad: 'Ocak', anapara: 1300, vade: g('01.01.2027'), tabanTarih: null, tabanOdenen: 0 }];
+  const ac = (r, d, ad) => r.kalemler.find(x => x.daire === d && x.ad === ad);
+  // "B2" yazıp 2.600 öder: önce B2 Aralık, fazlası B11 Aralık (B2 Ocak'ı peşin ödemek yerine)
+  let r = B.aidatDagit(k(), [{ daire: 'B2', havuz: true, gun: g('01.12.2026'), tutar: 2600, ref: 'p' }], g('01.12.2026'), g('10.12.2026'));
+  assert.strictEqual(ac(r, 'B2', 'Aralık').kalanBorc, 0);
+  assert.strictEqual(ac(r, 'B11', 'Aralık').kalanBorc, 0);
+  assert.strictEqual(ac(r, 'B2', 'Ocak').dokunuldu, false);
+  assert.deepStrictEqual(r.log.map(l => l.daire), ['B2', 'B11']);
+  // "B11" yazıp 1.300 öder: yalnızca B11'e gider
+  r = B.aidatDagit(k(), [{ daire: 'B11', havuz: true, gun: g('01.12.2026'), tutar: 1300, ref: 'q' }], g('01.12.2026'), g('10.12.2026'));
+  assert.strictEqual(ac(r, 'B11', 'Aralık').kalanBorc, 0);
+  assert.strictEqual(ac(r, 'B2', 'Aralık').dokunuldu, false);
+  // 5.400 öder: iki Aralık, sonra iki Ocak peşin, 200 fazla ödeme yazan daireye
+  r = B.aidatDagit(k(), [{ daire: 'B2', havuz: true, gun: g('01.12.2026'), tutar: 5400, ref: 'z' }], g('01.12.2026'), g('10.12.2026'));
+  assert.ok(r.kalemler.every(x => x.kalanBorc === 0));
+  assert.deepStrictEqual(r.fazla, [{ daire: 'B2', gun: g('01.12.2026'), tutar: 200, ref: 'z' }]);
+  // Havuz olmayan ödeme (ör. kiracı "B2" yazıp fazla öder): diğer daireye geçmez
+  r = B.aidatDagit(k(), [{ daire: 'B2', gun: g('01.12.2026'), tutar: 2600, ref: 't' }], g('01.12.2026'), g('10.12.2026'));
+  assert.strictEqual(ac(r, 'B2', 'Ocak').kalanBorc, 0);
+  assert.strictEqual(ac(r, 'B11', 'Aralık').dokunuldu, false);
+});
+
+test('A blok: belediye numarası (dükkanlar AA/AB, daireler 1-12) malik bilgisiyle tapuya çevrilir', () => {
+  const daireler = {}; for (let i = 1; i <= 14; i++) daireler['A' + i] = true; daireler.B17 = true;
+  assert.deepStrictEqual(B.daireKodlari('AB dükkan kirası', daireler), ['A2']);
+  assert.deepStrictEqual(B.daireKodlari('a blok b dükkanı aidat', daireler), ['A2']);
+  assert.deepStrictEqual(B.daireKodlari('A/B blok ortak', daireler).includes('A2'), false);
+  assert.strictEqual(B.belediyeNoTapu('A3', daireler), 'A5');
+  assert.strictEqual(B.belediyeNoTapu('A13', daireler), '');
+  assert.strictEqual(B.belediyeNoTapu('B3', daireler), '');
+  const M = [['ZEYNEP KARA', 'A5', true], ['MURAT AK', 'A3', false], ['DENIZ ER', 'B17', true]];
+  const es = { hesaplar: {}, gonderenler: {}, kelimeler: [], daireler, malikler: M };
+  const h = (karsi, aciklama) => ({ tur: 'Gelir', karsi, aciklama, paraBirimi: 'TL' });
+  // A5 maliki "A3" yazdı: belediye numarası, A5'e kaydedilir ve not düşülür
+  let s = B.siniflandir(h('ZEYNEP KARA', 'A3 aralık aidat'), es);
+  assert.strictEqual(s.daire, 'A5'); assert.strictEqual(s.durum, 'Otomatik'); assert.ok(s.not);
+  // A3 kiracısı "A3" yazdı: doğru, olduğu gibi
+  s = B.siniflandir(h('MURAT AK', 'A3 aralık aidat'), es);
+  assert.strictEqual(s.daire, 'A3'); assert.strictEqual(s.not, undefined);
+  // Tanınmayan biri "A3" yazdı: A3 mü A5 mi belli değil
+  s = B.siniflandir(h('YABANCI KISI', 'A3 aralık aidat'), es);
+  assert.strictEqual(s.durum, 'Kontrol bekliyor'); assert.deepStrictEqual(s.olasi, ['A3', 'A5']);
+  // Tanınmayan biri ama açıklamada malik adı var
+  s = B.siniflandir(h('YABANCI KISI', 'A3 Zeynep Kara aralık'), es);
+  assert.strictEqual(s.daire, 'A5');
+  // A13/A14 belediye numarasında yok: tapu kabul edilir
+  s = B.siniflandir(h('YABANCI KISI', 'A13 aidat'), es);
+  assert.strictEqual(s.daire, 'A13');
+  // B17 maliki A3 yazdı (başkasının dairesi olabilir): kontrol
+  s = B.siniflandir(h('DENIZ ER', 'A13 aidat'), es);
+  assert.strictEqual(s.durum, 'Kontrol bekliyor'); assert.deepStrictEqual(s.olasi, ['A13', 'B17']);
+});
