@@ -51,6 +51,15 @@ class T(unittest.TestCase):
         self.assertAlmostEqual(bal["Aidat hesabı"], 10000 + 1300 - 2500.5)
         self.assertEqual(d["tadilat"], {"in": 5000, "out": 0})
 
+    def test_recent_last_30_days_and_cats_period(self):
+        h = HAREKET + '20.12.2026,Aidat hesabı,Gider,Su,Fatura,"100"\n'
+        d = build.parse_hareketler(h, dt.date(2026, 12, 20))
+        # 21.11.2026 öncesi hareketler son 30 güne girmez
+        self.assertEqual([t["date"] for t in d["recent"]], ["2026-12-20"])
+        self.assertEqual(d["recent_since"], "2026-11-21")
+        self.assertEqual(d["cats_period"], {"from": "2026-11-01", "to": "2026-12-20", "out_total": 2600.5})
+        self.assertEqual(sum(v for _, v in d["cats_out"]), 2600.5)
+
     def test_tadilat_only_from_tadilat_account(self):
         # Aidat hesabındaki "Tadilat" kategorili kalemler tadilat fonu kutusuna girmez
         h = HAREKET + '13.11.2026,Aidat hesabı,Gider,Tadilat (ortak alan fayans),Fayans,"74.000"\n'
