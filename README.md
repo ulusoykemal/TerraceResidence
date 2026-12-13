@@ -47,7 +47,7 @@ Aynı dosyaya `Hareketler` adlı bir sekme açın, ilk satır başlık olsun:
 | 03.09.2026 | Tadilat hesabı | Gelir | Tadilat | Tadilat bedeli tahsilatı | 20.000 |
 
 - **Tür**: `Gelir`, `Gider` veya `Açılış` (dönem başı bakiye).
-- Hesap ya da kategori adında "tadilat" geçen satırlar tadilat fonuna sayılır.
+- Tadilat fonu kutusu yalnızca adında "tadilat" geçen ayrı bir hesap varsa gösterilir. Tadilat parası aidat hesabında tutuluyorsa (karışık "aidat ve tadilat" ödemeleri ayrıştırılamadığı için) kutu gizlenir; "Tadilat" kategorili kalemler gelir/gider dağılımında yine görünür.
 - Hesap adında "USD"/"dolar" (ya da "EUR"/"euro") geçen hesaplar döviz hesabı sayılır: bakiyesi
   kendi para biriminde, yanında bir önceki iş gününün TCMB döviz alış kuruyla TL karşılığı ve kur
   tarihi gösterilir. Kur TCMB arşivinden (`kurlar/YYYYAA/GGAAYYYY.xml`) günde bir kez indirilir ve

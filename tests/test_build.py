@@ -51,6 +51,15 @@ class T(unittest.TestCase):
         self.assertAlmostEqual(bal["Aidat hesabı"], 10000 + 1300 - 2500.5)
         self.assertEqual(d["tadilat"], {"in": 5000, "out": 0})
 
+    def test_tadilat_only_from_tadilat_account(self):
+        # Aidat hesabındaki "Tadilat" kategorili kalemler tadilat fonu kutusuna girmez
+        h = HAREKET + '13.11.2026,Aidat hesabı,Gider,Tadilat (ortak alan fayans),Fayans,"74.000"\n'
+        d = build.parse_hareketler(h)
+        self.assertEqual(d["tadilat"], {"in": 5000, "out": 0})
+        self.assertIn(["Tadilat (ortak alan fayans)", 74000], d["cats_out"])
+        h2 = HAREKET.replace("Tadilat hesabı", "Aidat hesabı")
+        self.assertEqual(build.parse_hareketler(h2)["tadilat"], {"in": 0, "out": 0})
+
     def test_usd_account(self):
         h = HAREKET + '12.12.2026,Döviz hesabı (USD),Açılış,Devir,Dönem başı bakiye,"1.746,00"\n'
         d = build.parse_hareketler(h)
