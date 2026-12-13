@@ -84,6 +84,13 @@ def validate(r: dict) -> dict:
             errs.append("borç özeti: aidat + tadilat ≠ ana para + gecikme faizi")
         if abs(d["principal_aidat"] + d["principal_tadilat"] - d["principal"]) > 0.005:
             errs.append("borç özeti: ana para kırılımı tutmuyor")
+    names = {m[0] for m in r["bank_monthly"]}
+    for ay, v in (r.get("bank_monthly_fx") or {}).items():
+        gelen = next((m[1] for m in r["bank_monthly"] if m[0] == ay), None)
+        if ay not in names or ay not in AYLAR:
+            errs.append(f"bank_monthly_fx: bilinmeyen ay {ay!r}")
+        elif v > gelen:
+            errs.append(f"bank_monthly_fx: {ay} döviz tutarı gelen paradan büyük")
     if errs:
         raise SystemExit(f"Rapor tutarlılık kontrolü ({r['slug']}): " + "; ".join(errs))
     return t
@@ -98,6 +105,22 @@ def load_reports(directory: Path = REPORTS_DIR, allow: set[str] = frozenset()) -
         r["_totals"] = validate(r)
         out.append(r)
     out.sort(key=lambda r: r["period_end"], reverse=True)
+    return out
+
+
+def monthly(r: dict) -> list[dict]:
+    """Raporun banka özetindeki ayları sitenin aylık gelir-gider biçimine çevirir.
+    Gelen para raporla birebir aynıdır; içindeki döviz bozdurma tutarı 'fx' olarak dipnot için taşınır."""
+    start = dt.date.fromisoformat(r["period_start"])
+    fxs = r.get("bank_monthly_fx") or {}
+    out = []
+    for ay, gelen, giden in r["bank_monthly"]:
+        mo = AYLAR.index(ay) + 1
+        y = start.year + (1 if mo < start.month else 0)
+        fx = float(fxs.get(ay, 0))
+        out.append({"key": f"{y}-{mo:02d}", "in": round(gelen, 2), "out": round(giden, 2),
+                    "fx": round(fx, 2), "source": "rapor", "report": r["slug"],
+                    "label": f"{AYLAR[mo-1][:3]} {str(y)[2:]}"})
     return out
 
 

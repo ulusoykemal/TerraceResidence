@@ -323,6 +323,32 @@ HAREKET_COLS = {
 }
 
 
+def is_conversion(category: str) -> bool:
+    """Döviz bozdurma / hesaplar arası aktarım: girişe dahildir, sitede dipnotla belirtilir."""
+    c = tr_lower(category)
+    return "döviz bozdurma" in c or "doviz bozdurma" in c or "dönüşüm" in c or "virman" in c or "hesaplar arası" in c
+
+
+def merge_report_months(ledger: dict | None, months: list[dict]) -> None:
+    """Denetim raporlarındaki aylık banka özetini, banka hareketi olmayan aylar için ekler.
+    Bir ay yalnızca tek kaynaktan gelir: banka hareketi varsa o kullanılır (çift sayım olmaz)."""
+    if not ledger:
+        return
+    have = {m["key"]: m for m in ledger["monthly"]}
+    for m in months:
+        b = have.get(m["key"])
+        if b is None:
+            have[m["key"]] = dict(m)
+            ledger["monthly"].append(have[m["key"]])
+        elif abs(b["in"] - m["in"]) > 1 or abs(b["out"] - m["out"]) > 1:
+            print(f"::warning::{m['label']}: banka hareketleri (giriş {b['in']:.2f}, çıkış {b['out']:.2f}) "
+                  f"ile denetim raporu (giriş {m['in']:.2f}, çıkış {m['out']:.2f}) farklı; banka hareketleri kullanıldı.")
+    ledger["monthly"].sort(key=lambda m: m["key"])
+    for m in ledger["monthly"]:
+        for k in ("in", "out", "fx"):
+            m[k] = round(m.get(k, 0.0), 2)
+
+
 def parse_hareketler(text: str) -> dict:
     rows = list(csv.reader(io.StringIO(text)))
     if not rows:
@@ -374,14 +400,16 @@ def parse_hareketler(text: str) -> dict:
     # Aylık, kategori ve tadilat toplamları TL'dir; döviz hesabı hareketleri bunlara karıştırılmaz.
     all_tx, tx = tx, [t for t in tx if t["currency"] == "TL"]
 
-    # Aylık gelir/gider
+    # Aylık gelir/gider (döviz bozdurma girişleri gelire dahildir; tutarı dipnot için "fx" olarak da tutulur)
     monthly: dict[str, dict] = {}
     for t in tx:
         if t["kind"] == "open":
             continue
         k = t["date"][:7]
-        m = monthly.setdefault(k, {"key": k, "in": 0.0, "out": 0.0})
+        m = monthly.setdefault(k, {"key": k, "in": 0.0, "out": 0.0, "fx": 0.0, "source": "banka"})
         m[t["kind"]] += t["amount"]
+        if t["kind"] == "in" and is_conversion(t["category"]):
+            m["fx"] += t["amount"]
     for k, m in monthly.items():
         y, mo = map(int, k.split("-"))
         m["label"] = f"{AY_ADLARI[mo-1][:3]} {str(y)[2:]}"
@@ -459,6 +487,7 @@ def main() -> None:
         apply_fx(hareket, fetch_tcmb(today, a.kur, a.kur_cache))
     allow = set(config.get("kvkk_allow", []))
     raporlar = reports.load_reports(allow=allow)
+    merge_report_months(hareket, [m for r in raporlar for m in reports.monthly(r)])
 
     data = {
         "generated_at": (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M"),

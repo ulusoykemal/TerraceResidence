@@ -46,5 +46,34 @@ class T(unittest.TestCase):
         self.assertIn("Yazdır / PDF indir", h)
 
 
+class Monthly(unittest.TestCase):
+    def test_report_months_and_fx(self):
+        r = reports.load_reports()[-1]
+        ms = {m["key"]: m for m in reports.monthly(r)}
+        self.assertEqual(sorted(ms), ["2026-07", "2026-08", "2026-09", "2026-10"])
+        self.assertAlmostEqual(ms["2026-09"]["in"], 74328.96)  # raporla birebir
+        self.assertAlmostEqual(ms["2026-09"]["fx"], 19108.96)
+        self.assertAlmostEqual(ms["2026-08"]["out"], 178661.06)
+
+    def test_merge_no_double_count(self):
+        import build
+        csv = ("Tarih,Hesap,Tür,Kategori,Açıklama,Tutar\n"
+               "01.11.2026,Aidat hesabı,Açılış,Devir,Devir,\"45.841,38\"\n"
+               "05.11.2026,Aidat hesabı,Gelir,Aidat,x,\"1.300\"\n"
+               "06.10.2026,Aidat hesabı,Gelir,Döviz bozdurma,x,\"500\"\n"
+               "07.10.2026,Aidat hesabı,Gider,Su,x,\"100\"\n")
+        L = build.parse_hareketler(csv)
+        oct_ = next(m for m in L["monthly"] if m["key"] == "2026-10")
+        self.assertEqual((oct_["in"], oct_["fx"], oct_["out"]), (500, 500, 100))
+        build.merge_report_months(L, reports.monthly(reports.load_reports()[-1]))
+        keys = [m["key"] for m in L["monthly"]]
+        self.assertEqual(keys, ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"])
+        oct_ = next(m for m in L["monthly"] if m["key"] == "2026-10")
+        self.assertEqual(oct_["source"], "banka")  # banka hareketi olan ay rapordan alınmaz
+        self.assertEqual(next(m for m in L["monthly"] if m["key"] == "2026-07")["source"], "rapor")
+        bal = {b["account"]: b["balance"] for b in L["balances"]}
+        self.assertAlmostEqual(bal["Aidat hesabı"], 45841.38 + 1300 + 500 - 100)  # rapor bakiyeye karışmaz
+
+
 if __name__ == "__main__":
     unittest.main()
