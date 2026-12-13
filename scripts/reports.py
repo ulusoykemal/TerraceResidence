@@ -110,7 +110,7 @@ def load_reports(directory: Path = REPORTS_DIR, allow: set[str] = frozenset()) -
 
 def monthly(r: dict) -> list[dict]:
     """Raporun banka özetindeki ayları sitenin aylık gelir-gider biçimine çevirir.
-    Döviz bozdurma gibi dönüşümler gelirden çıkarılır, ayrıca 'fx' olarak taşınır."""
+    Gelen para raporla birebir aynıdır; içindeki döviz bozdurma tutarı 'fx' olarak dipnot için taşınır."""
     start = dt.date.fromisoformat(r["period_start"])
     fxs = r.get("bank_monthly_fx") or {}
     out = []
@@ -118,7 +118,7 @@ def monthly(r: dict) -> list[dict]:
         mo = AYLAR.index(ay) + 1
         y = start.year + (1 if mo < start.month else 0)
         fx = float(fxs.get(ay, 0))
-        out.append({"key": f"{y}-{mo:02d}", "in": round(gelen - fx, 2), "out": round(giden, 2),
+        out.append({"key": f"{y}-{mo:02d}", "in": round(gelen, 2), "out": round(giden, 2),
                     "fx": round(fx, 2), "source": "rapor", "report": r["slug"],
                     "label": f"{AYLAR[mo-1][:3]} {str(y)[2:]}"})
     return out

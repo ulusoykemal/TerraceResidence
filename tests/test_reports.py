@@ -51,7 +51,7 @@ class Monthly(unittest.TestCase):
         r = reports.load_reports()[-1]
         ms = {m["key"]: m for m in reports.monthly(r)}
         self.assertEqual(sorted(ms), ["2026-07", "2026-08", "2026-09", "2026-10"])
-        self.assertAlmostEqual(ms["2026-09"]["in"], 74328.96 - 19108.96)
+        self.assertAlmostEqual(ms["2026-09"]["in"], 74328.96)  # raporla birebir
         self.assertAlmostEqual(ms["2026-09"]["fx"], 19108.96)
         self.assertAlmostEqual(ms["2026-08"]["out"], 178661.06)
 
@@ -64,7 +64,7 @@ class Monthly(unittest.TestCase):
                "07.10.2026,Aidat hesabı,Gider,Su,x,\"100\"\n")
         L = build.parse_hareketler(csv)
         oct_ = next(m for m in L["monthly"] if m["key"] == "2026-10")
-        self.assertEqual((oct_["in"], oct_["fx"], oct_["out"]), (0, 500, 100))
+        self.assertEqual((oct_["in"], oct_["fx"], oct_["out"]), (500, 500, 100))
         build.merge_report_months(L, reports.monthly(reports.load_reports()[-1]))
         keys = [m["key"] for m in L["monthly"]]
         self.assertEqual(keys, ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"])

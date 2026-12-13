@@ -324,7 +324,7 @@ HAREKET_COLS = {
 
 
 def is_conversion(category: str) -> bool:
-    """Döviz bozdurma / hesaplar arası aktarım: bakiyeyi değiştirir ama gelir sayılmaz."""
+    """Döviz bozdurma / hesaplar arası aktarım: girişe dahildir, sitede dipnotla belirtilir."""
     c = tr_lower(category)
     return "döviz bozdurma" in c or "doviz bozdurma" in c or "dönüşüm" in c or "virman" in c or "hesaplar arası" in c
 
@@ -400,17 +400,16 @@ def parse_hareketler(text: str) -> dict:
     # Aylık, kategori ve tadilat toplamları TL'dir; döviz hesabı hareketleri bunlara karıştırılmaz.
     all_tx, tx = tx, [t for t in tx if t["currency"] == "TL"]
 
-    # Aylık gelir/gider (döviz bozdurma gibi dönüşümler gelir sayılmaz, "fx" olarak ayrı tutulur)
+    # Aylık gelir/gider (döviz bozdurma girişleri gelire dahildir; tutarı dipnot için "fx" olarak da tutulur)
     monthly: dict[str, dict] = {}
     for t in tx:
         if t["kind"] == "open":
             continue
         k = t["date"][:7]
         m = monthly.setdefault(k, {"key": k, "in": 0.0, "out": 0.0, "fx": 0.0, "source": "banka"})
+        m[t["kind"]] += t["amount"]
         if t["kind"] == "in" and is_conversion(t["category"]):
             m["fx"] += t["amount"]
-        else:
-            m[t["kind"]] += t["amount"]
     for k, m in monthly.items():
         y, mo = map(int, k.split("-"))
         m["label"] = f"{AY_ADLARI[mo-1][:3]} {str(y)[2:]}"
@@ -419,7 +418,7 @@ def parse_hareketler(text: str) -> dict:
     cats_in: dict[str, float] = {}
     cats_out: dict[str, float] = {}
     for t in tx:
-        if t["kind"] == "in" and not is_conversion(t["category"]):
+        if t["kind"] == "in":
             cats_in[t["category"]] = cats_in.get(t["category"], 0) + t["amount"]
         elif t["kind"] == "out":
             cats_out[t["category"]] = cats_out.get(t["category"], 0) + t["amount"]
