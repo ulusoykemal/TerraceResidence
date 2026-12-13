@@ -423,11 +423,14 @@ def parse_hareketler(text: str) -> dict:
         elif t["kind"] == "out":
             cats_out[t["category"]] = cats_out.get(t["category"], 0) + t["amount"]
 
-    # Tadilat fonu: hesap ya da kategori adında "tadilat" geçenler
-    tad_in = sum(t["amount"] for t in tx if t["kind"] in ("in", "open") and
-                 ("tadilat" in tr_lower(t["account"]) or "tadilat" in tr_lower(t["category"])))
-    tad_out = sum(t["amount"] for t in tx if t["kind"] == "out" and
-                  ("tadilat" in tr_lower(t["account"]) or "tadilat" in tr_lower(t["category"])))
+    # Tadilat fonu: yalnızca adında "tadilat" geçen ayrı bir hesap varsa hesaplanır.
+    # Tadilat parası aidat hesabında tutulduğunda (bugünkü durum) toplanan ile harcanan
+    # ayrıştırılamaz: karışık "aidat ve tadilat" ödemeleri ve devir bakiyesi bölünemez.
+    # Bu durumda yanıltıcı bir "kalan" göstermemek için kutu gizlenir; tadilat
+    # kalemleri kategori dağılımında yine görünür.
+    tad_tx = [t for t in tx if "tadilat" in tr_lower(t["account"])]
+    tad_in = sum(t["amount"] for t in tad_tx if t["kind"] in ("in", "open"))
+    tad_out = sum(t["amount"] for t in tad_tx if t["kind"] == "out")
 
     recent = [t for t in reversed(all_tx) if t["kind"] != "open"][:25]
     return {
