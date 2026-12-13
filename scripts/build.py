@@ -22,6 +22,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -197,7 +198,7 @@ def parse_sunum(text: str, today: dt.date) -> dict:
 
 # ---------------------------------------------------------------- Döviz
 
-TCMB_URL = "https://www.tcmb.gov.tr/kurlar/today.xml"
+TCMB_ARSIV = "https://www.tcmb.gov.tr/kurlar/{d:%Y%m}/{d:%d%m%Y}.xml"
 CURRENCY_RE = [("USD", re.compile(r"\b(usd|dolar)", re.I)),
                ("EUR", re.compile(r"\b(eur|euro|avro)", re.I))]
 
@@ -211,7 +212,7 @@ def account_currency(name: str) -> str:
 
 
 def parse_tcmb(xml_text: str) -> dict:
-    """TCMB today.xml -> {'date': 'YYYY-MM-DD', 'rates': {'USD': 42.5, ...}} (döviz alış kuru)."""
+    """TCMB kur XML'i -> {'date': 'YYYY-MM-DD', 'rates': {'USD': 42.5, ...}} (döviz alış kuru)."""
     root = ET.fromstring(xml_text)
     d = parse_date(root.get("Tarih", "")) or parse_date((root.get("Date") or "").replace("/", "."))
     rates = {}
@@ -227,19 +228,67 @@ def parse_tcmb(xml_text: str) -> dict:
     return {"date": d.isoformat() if d else None, "rates": rates, "source": "TCMB döviz alış kuru"}
 
 
-def fetch_tcmb(src: str | None = None) -> dict | None:
-    """Güncel TCMB kurlarını okur; alınamazsa None (site yine derlenir, TL karşılığı gösterilmez)."""
-    src = src or TCMB_URL
+def previous_business_days(today: dt.date, n: int = 10):
+    """Bugünden önceki iş günleri, yeniden eskiye (hafta sonu atlanır; resmî tatiller
+    TCMB arşivinde bulunmadığı için bir önceki güne geçilir)."""
+    d = today
+    while n:
+        d -= dt.timedelta(days=1)
+        if d.weekday() < 5:
+            yield d
+            n -= 1
+
+
+def _download(url: str) -> str | None:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (terrace-transparency-build)"})
     try:
-        if re.match(r"^https?://", src):
-            req = urllib.request.Request(src, headers={"User-Agent": "Mozilla/5.0 (terrace-transparency-build)"})
-            with urllib.request.urlopen(req, timeout=30) as r:
-                text = r.read().decode("utf-8", errors="replace")
-        else:
-            text = Path(src).read_text(encoding="utf-8")
-        fx = parse_tcmb(text)
-        return fx if fx["rates"] else None
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None  # tatil: o gün bülten yok
+        raise
+
+
+def fetch_tcmb(today: dt.date, src: str | None = None, cache_dir: str | None = None,
+               download=_download) -> dict | None:
+    """Bir önceki iş gününün TCMB kurunu döndürür. Kur günde bir kez indirilir:
+    cache_dir içinde o günün dosyası varsa ağa hiç çıkılmaz. Alınamazsa None
+    (site yine derlenir, TL karşılığı gösterilmez)."""
+    try:
+        if src:  # test / elle verilen dosya
+            text = Path(src).read_text(encoding="utf-8") if not re.match(r"^https?://", src) else download(src)
+            fx = parse_tcmb(text) if text else None
+            return fx if fx and fx["rates"] else None
+        cache = Path(cache_dir) if cache_dir else None
+        if cache:
+            cache.mkdir(parents=True, exist_ok=True)
+        for d in previous_business_days(today):
+            f = cache / f"kur-{d:%Y-%m-%d}.xml" if cache else None
+            if f and f.with_suffix(".yok").exists():
+                continue  # tatil olduğu daha önce görüldü
+            if f and f.exists():
+                text = f.read_text(encoding="utf-8")
+            else:
+                text = download(TCMB_ARSIV.format(d=d))
+                if text is None:
+                    if f:
+                        f.with_suffix(".yok").write_text("", encoding="utf-8")
+                    continue
+                if f:
+                    f.write_text(text, encoding="utf-8")
+            fx = parse_tcmb(text)
+            if fx["rates"]:
+                return fx
+        return None
     except Exception as e:  # ağ hatası, bozuk XML vb.
+        old = sorted(Path(cache_dir).glob("kur-*.xml")) if cache_dir and Path(cache_dir).is_dir() else []
+        if old:
+            print(f"::warning::TCMB kuru alınamadı ({e}); saklanan son kur kullanılıyor: {old[-1].name}")
+            try:
+                return parse_tcmb(old[-1].read_text(encoding="utf-8"))
+            except Exception:
+                pass
         print(f"::warning::TCMB kuru alınamadı ({e}); döviz hesapları TL karşılığı olmadan gösterilecek.")
         return None
 
@@ -386,8 +435,10 @@ def main() -> None:
     ap.add_argument("--out", default=str(ROOT / "dist"))
     ap.add_argument("--today", default=None, help="YYYY-MM-DD (test için)")
     ap.add_argument("--sample", action="store_true", help="Sayfada 'ÖRNEK VERİ' uyarısı göster")
-    ap.add_argument("--kur", default=os.environ.get("TCMB_KUR_URL") or None,
-                    help="TCMB kur XML'i (URL veya dosya); varsayılan today.xml")
+    ap.add_argument("--kur", default=None,
+                    help="TCMB kur XML dosyası (test için); verilmezse önceki iş gününün kuru TCMB arşivinden alınır")
+    ap.add_argument("--kur-cache", default=os.environ.get("TCMB_KUR_CACHE") or None,
+                    help="Kur dosyalarının saklandığı klasör (günde bir indirme)")
     a = ap.parse_args()
     if not a.sunum:
         sys.exit("--sunum veya SUNUM_CSV_URL gerekli")
@@ -405,7 +456,7 @@ def main() -> None:
             f.pop("months", None)
     hareket = parse_hareketler(read_source(a.hareketler)) if a.hareketler else None
     if hareket and any(b["currency"] != "TL" for b in hareket["balances"]):
-        apply_fx(hareket, fetch_tcmb(a.kur))
+        apply_fx(hareket, fetch_tcmb(today, a.kur, a.kur_cache))
     allow = set(config.get("kvkk_allow", []))
     raporlar = reports.load_reports(allow=allow)
 

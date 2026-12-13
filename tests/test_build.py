@@ -75,7 +75,31 @@ class T(unittest.TestCase):
         self.assertNotIn("tl_equiv", d["balances"][0])
         self.assertIsNone(d["fx"])
         self.assertIsNone(d["total_tl"])
-        self.assertIsNone(build.fetch_tcmb("/olmayan/dosya.xml"))
+        self.assertIsNone(build.fetch_tcmb(dt.date(2026, 12, 13), "/olmayan/dosya.xml"))
+
+    def test_tcmb_previous_business_day_and_cache(self):
+        import tempfile
+        calls = []
+        def fake(url):
+            calls.append(url)
+            if url.endswith("/11122026.xml"):
+                return None  # tatil gibi: bülten yok
+            return TCMB.replace("12.12.2026", "10.12.2026")
+        with tempfile.TemporaryDirectory() as tmp:
+            # Pazar 13.12 -> Cuma 11.12 (yok) -> Perşembe 10.12
+            fx = build.fetch_tcmb(dt.date(2026, 12, 13), cache_dir=tmp, download=fake)
+            self.assertEqual(fx["date"], "2026-12-10")
+            self.assertEqual(calls, ["https://www.tcmb.gov.tr/kurlar/202612/11122026.xml",
+                                     "https://www.tcmb.gov.tr/kurlar/202612/10122026.xml"])
+            # Aynı gün ikinci derleme: tamamen önbellekten, TCMB'ye hiç gidilmez
+            calls.clear()
+            self.assertEqual(build.fetch_tcmb(dt.date(2026, 12, 13), cache_dir=tmp, download=fake)["date"], "2026-12-10")
+            self.assertEqual(calls, [])
+            # Ertesi gün TCMB'ye ulaşılamazsa saklanan son kur kullanılır
+            def down(url): raise OSError("ağ yok")
+            self.assertEqual(build.fetch_tcmb(dt.date(2026, 12, 15), cache_dir=tmp, download=down)["date"], "2026-12-10")
+        # Pazartesi -> Cuma
+        self.assertEqual(next(build.previous_business_days(dt.date(2026, 12, 14))), dt.date(2026, 12, 11))
 
     def test_guard(self):
         with self.assertRaises(SystemExit):

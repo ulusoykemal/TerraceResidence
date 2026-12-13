@@ -3,6 +3,7 @@ name: Şeffaflık sitesini derle ve yayınla
 on:
   schedule:
     - cron: "*/15 * * * *"   # 15 dakikada bir (Google yayınlanan CSV'yi birkaç dakika gecikmeyle yeniler)
+    - cron: "30 5 * * *"     # her sabah 08:30 (TR): günün döviz kuru mutlaka işlensin
   workflow_dispatch: {}       # Actions sekmesinden "Run workflow" ile elle
   push:
     branches: [main]
@@ -29,8 +30,18 @@ jobs:
         run: |
           python -m unittest discover -s tests -v
           node --test tests/banka_bildirim.test.js
+      - name: Bugünün tarihi (Türkiye)
+        id: gun
+        run: echo "tarih=$(TZ=Europe/Istanbul date +%F)" >> "$GITHUB_OUTPUT"
+      # TCMB kuru günde bir kez indirilir; günün diğer derlemeleri saklanan dosyayı kullanır.
+      - uses: actions/cache@v4
+        with:
+          path: .kur-cache
+          key: tcmb-${{ steps.gun.outputs.tarih }}
+          restore-keys: tcmb-
       - name: Sheets verisinden siteyi üret
         env:
+          TCMB_KUR_CACHE: .kur-cache
           SUNUM_CSV_URL: ${{ secrets.SUNUM_CSV_URL }}
           HAREKETLER_CSV_URL: ${{ secrets.HAREKETLER_CSV_URL }}
         run: |
