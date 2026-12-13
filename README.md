@@ -116,6 +116,22 @@ Daire dolu, Durum *Hariç* / *Kontrol bekliyor* değil) script tarafından dağ�
    Fine-grained tokens → yalnızca bu repo, izin **Actions: Read and write**. Apps Script →
    Proje ayarları → Komut dosyası özellikleri → `GITHUB_TOKEN` = token. Token yoksa site 15 dakikada bir güncellenir.
 
+## Denetim raporları
+
+Her denetim raporu `raporlar/` klasöründe bir JSON dosyasıdır (örnek: `raporlar/2026-temmuz-ekim.json`).
+Site derlenirken her rapor için `raporlar/<dosya-adı>.html` sayfası üretilir ve ana sayfadaki
+"Denetim raporları" bölümünde listelenir. Rapor sayfasındaki **Yazdır / PDF indir** düğmesi temiz bir PDF verir.
+
+Derleme sırasında otomatik kontroller:
+- Gelir toplamı = aylık banka girişleri, gider dökümü = aylık banka çıkışları,
+  dönem başı bakiye + gelir − gider = dönem sonu bakiye. Tutmazsa site yayınlanmaz.
+- KVKK: raporda daire kodu (ör. B37) ya da BÜYÜK HARFLİ ad-soyad bulunursa site yayınlanmaz.
+  Daire borçları rapora yalnızca toplam olarak girer (`debt_summary`); daire bazlı güncel durum
+  ana sayfadaki "Daire durumları" bölümündedir.
+
+Yeni rapor eklemek: önceki JSON dosyasını kopyalayıp rakamları güncelleyin ya da raporun PDF'ini
+proje sohbetinde paylaşın; dönüştürülüp PR olarak açılır.
+
 ## Yerelde deneme
 
 ```bash

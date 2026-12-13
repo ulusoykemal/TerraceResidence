@@ -78,6 +78,12 @@ button.copy{font-size:12px;margin-left:6px;padding:2px 8px;border-radius:6px;bor
 .bar-h .fill{height:12px;border-radius:0 4px 4px 0;background:var(--s2)}
 .bar-h .n{font-variant-numeric:tabular-nums;color:var(--ink)}
 @media (max-width:480px){.kpi .v{font-size:21px}section{padding:14px}}
+.reports{display:grid;gap:12px;margin-top:12px}
+.report{display:block;border:1px solid var(--border);border-radius:10px;padding:12px 14px;color:var(--ink);text-decoration:none}
+.report:hover{border-color:var(--s1)}
+.report b{display:block;font-size:16px;color:var(--s1)}
+.report .nums{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin-top:6px;font-variant-numeric:tabular-nums}
+.report .nums span b{display:inline;font-size:13px;color:var(--ink)}
 footer{color:var(--ink2);font-size:12px;padding:8px 0 32px}
 </style>
 </head>
@@ -86,7 +92,7 @@ footer{color:var(--ink2);font-size:12px;padding:8px 0 32px}
   <h1 id="title"></h1>
   <div class="sub" id="updated"></div>
   <nav>
-    <a href="#ozet">Özet</a><a href="#tahsilat">Aylık tahsilat</a><a href="#daireler" id="navFlats">Daire durumları</a><a href="#gelirgider">Gelir ve gider</a><a href="#odeme">Ödeme bilgileri</a>
+    <a href="#ozet">Özet</a><a href="#tahsilat">Aylık tahsilat</a><a href="#daireler" id="navFlats">Daire durumları</a><a href="#gelirgider">Gelir ve gider</a><a href="#raporlar" id="navReports">Denetim raporları</a><a href="#odeme">Ödeme bilgileri</a>
   </nav>
 </div></header>
 
@@ -122,6 +128,12 @@ footer{color:var(--ink2);font-size:12px;padding:8px 0 32px}
   <section id="gelirgider">
     <h2>Gelir ve gider</h2>
     <div id="ledger"></div>
+  </section>
+
+  <section id="raporlar">
+    <h2>Denetim raporları</h2>
+    <div class="sub">Site denetçisinin dönemsel denetim raporları. Raporu açmak için başlığına dokunun; rapor sayfasındaki “Yazdır / PDF indir” düğmesiyle PDF olarak kaydedebilirsiniz.</div>
+    <div class="reports" id="reportList"></div>
   </section>
 
   <section id="odeme">
@@ -274,6 +286,13 @@ function ioChart(){
     r.addEventListener('mousemove', e => showTip(e, html)); r.addEventListener('mouseleave', hideTip);
     r.addEventListener('touchstart', e => showTip(e.touches[0], html), {passive:true}); });
 }
+
+// ---------- Denetim raporları
+(function reportList(){
+  const R = DATA.reports || [];
+  if (!R.length) { $('#raporlar').hidden = true; $('#navReports').hidden = true; return; }
+  $('#reportList').innerHTML = R.map(r => `<a class="report" href="raporlar/${encodeURIComponent(r.slug)}.html"><b>${esc(r.title)} · ${esc(r.period)} →</b><span class="sub">Hazırlayan: ${esc(r.by)} · ${esc(r.date)}</span><div class="nums"><span>Giriş <b>${tl(r.income)}</b></span><span>Gider <b>${tl(r.expense)}</b></span><span>Dönem sonu bakiye <b>${tl(r.closing)}</b></span></div></a>`).join('');
+})();
 
 // ---------- Ödeme
 (function pay(){
