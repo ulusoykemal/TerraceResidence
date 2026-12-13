@@ -349,7 +349,7 @@ def merge_report_months(ledger: dict | None, months: list[dict]) -> None:
             m[k] = round(m.get(k, 0.0), 2)
 
 
-def parse_hareketler(text: str) -> dict:
+def parse_hareketler(text: str, today: dt.date | None = None) -> dict:
     rows = list(csv.reader(io.StringIO(text)))
     if not rows:
         return {}
@@ -432,7 +432,19 @@ def parse_hareketler(text: str) -> dict:
     tad_in = sum(t["amount"] for t in tad_tx if t["kind"] in ("in", "open"))
     tad_out = sum(t["amount"] for t in tad_tx if t["kind"] == "out")
 
-    recent = [t for t in reversed(all_tx) if t["kind"] != "open"][:25]
+    # Son 30 günün hareketleri (bugün dahil), en yeni en üstte
+    moves = [t for t in all_tx if t["kind"] != "open"]
+    ref = today or (dt.date.fromisoformat(moves[-1]["date"]) if moves else None)
+    since = (ref - dt.timedelta(days=29)).isoformat() if ref else ""
+    recent = [t for t in reversed(moves) if t["date"] >= since]
+
+    # Gider dağılımının dönemi ve toplamı (yalnızca TL hareketleri)
+    outs = [t for t in tx if t["kind"] == "out"]
+    cats_period = {
+        "from": tx[0]["date"] if tx else None,
+        "to": tx[-1]["date"] if tx else None,
+        "out_total": round(sum(t["amount"] for t in outs), 2),
+    }
     return {
         "balances": [{"account": a, "balance": round(b, 2), "currency": account_currency(a)}
                      for a, b in balances.items()],
@@ -441,6 +453,8 @@ def parse_hareketler(text: str) -> dict:
         "cats_out": sorted(([k, round(v, 2)] for k, v in cats_out.items()), key=lambda x: -x[1]),
         "tadilat": {"in": round(tad_in, 2), "out": round(tad_out, 2)},
         "recent": recent,
+        "recent_since": since or None,
+        "cats_period": cats_period,
         "first_date": all_tx[0]["date"] if all_tx else None,
         "last_date": all_tx[-1]["date"] if all_tx else None,
     }
@@ -485,7 +499,7 @@ def main() -> None:
     if not config.get("show_per_flat", True):
         for f in sunum["flats"]:
             f.pop("months", None)
-    hareket = parse_hareketler(read_source(a.hareketler)) if a.hareketler else None
+    hareket = parse_hareketler(read_source(a.hareketler), today) if a.hareketler else None
     if hareket and any(b["currency"] != "TL" for b in hareket["balances"]):
         apply_fx(hareket, fetch_tcmb(today, a.kur, a.kur_cache))
     allow = set(config.get("kvkk_allow", []))
