@@ -48,6 +48,12 @@ Aynı dosyaya `Hareketler` adlı bir sekme açın, ilk satır başlık olsun:
 
 - **Tür**: `Gelir`, `Gider` veya `Açılış` (dönem başı bakiye).
 - Hesap ya da kategori adında "tadilat" geçen satırlar tadilat fonuna sayılır.
+- Hesap adında "USD"/"dolar" (ya da "EUR"/"euro") geçen hesaplar döviz hesabı sayılır: bakiyesi
+  kendi para biriminde, yanında bir önceki iş gününün TCMB döviz alış kuruyla TL karşılığı ve kur
+  tarihi gösterilir. Kur TCMB arşivinden (`kurlar/YYYYAA/GGAAYYYY.xml`) günde bir kez indirilir ve
+  Actions önbelleğinde saklanır; günün diğer derlemeleri TCMB'ye gitmez. Her sabah 08:30'da ayrıca
+  bir derleme çalışır. Döviz hareketleri TL aylık gelir‑gider ve kategori toplamlarına karışmaz.
+  Kur alınamazsa saklanan son kur, o da yoksa TL karşılığı olmadan derlenir.
 - Bu sekmeyi de CSV olarak yayınlayıp linki `HAREKETLER_CSV_URL` secret'ı olarak ekleyin.
 - Açıklamaya kişi adı yazmayın; gerekirse daire kodu yazın.
 

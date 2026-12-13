@@ -22,7 +22,9 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -194,6 +196,125 @@ def parse_sunum(text: str, today: dt.date) -> dict:
     return {"months": months, "flats": flats, "sheet_last_update": last_update}
 
 
+# ---------------------------------------------------------------- Döviz
+
+TCMB_ARSIV = "https://www.tcmb.gov.tr/kurlar/{d:%Y%m}/{d:%d%m%Y}.xml"
+CURRENCY_RE = [("USD", re.compile(r"\b(usd|dolar)", re.I)),
+               ("EUR", re.compile(r"\b(eur|euro|avro)", re.I))]
+
+
+def account_currency(name: str) -> str:
+    """Hesap adından para birimini çıkarır: 'Döviz hesabı (USD)' -> 'USD'; diğerleri 'TL'."""
+    for code, rx in CURRENCY_RE:
+        if rx.search(tr_lower(name)):
+            return code
+    return "TL"
+
+
+def parse_tcmb(xml_text: str) -> dict:
+    """TCMB kur XML'i -> {'date': 'YYYY-MM-DD', 'rates': {'USD': 42.5, ...}} (döviz alış kuru)."""
+    root = ET.fromstring(xml_text)
+    d = parse_date(root.get("Tarih", "")) or parse_date((root.get("Date") or "").replace("/", "."))
+    rates = {}
+    for c in root.findall("Currency"):
+        code = c.get("CurrencyCode") or c.get("Kod")
+        try:
+            unit = float((c.findtext("Unit") or "1").strip())
+            buy = float((c.findtext("ForexBuying") or "").strip())
+        except ValueError:
+            continue
+        if code and unit:
+            rates[code] = round(buy / unit, 4)
+    return {"date": d.isoformat() if d else None, "rates": rates, "source": "TCMB döviz alış kuru"}
+
+
+def previous_business_days(today: dt.date, n: int = 10):
+    """Bugünden önceki iş günleri, yeniden eskiye (hafta sonu atlanır; resmî tatiller
+    TCMB arşivinde bulunmadığı için bir önceki güne geçilir)."""
+    d = today
+    while n:
+        d -= dt.timedelta(days=1)
+        if d.weekday() < 5:
+            yield d
+            n -= 1
+
+
+def _download(url: str) -> str | None:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (terrace-transparency-build)"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None  # tatil: o gün bülten yok
+        raise
+
+
+def fetch_tcmb(today: dt.date, src: str | None = None, cache_dir: str | None = None,
+               download=_download) -> dict | None:
+    """Bir önceki iş gününün TCMB kurunu döndürür. Kur günde bir kez indirilir:
+    cache_dir içinde o günün dosyası varsa ağa hiç çıkılmaz. Alınamazsa None
+    (site yine derlenir, TL karşılığı gösterilmez)."""
+    try:
+        if src:  # test / elle verilen dosya
+            text = Path(src).read_text(encoding="utf-8") if not re.match(r"^https?://", src) else download(src)
+            fx = parse_tcmb(text) if text else None
+            return fx if fx and fx["rates"] else None
+        cache = Path(cache_dir) if cache_dir else None
+        if cache:
+            cache.mkdir(parents=True, exist_ok=True)
+        for d in previous_business_days(today):
+            f = cache / f"kur-{d:%Y-%m-%d}.xml" if cache else None
+            if f and f.with_suffix(".yok").exists():
+                continue  # tatil olduğu daha önce görüldü
+            if f and f.exists():
+                text = f.read_text(encoding="utf-8")
+            else:
+                text = download(TCMB_ARSIV.format(d=d))
+                if text is None:
+                    if f:
+                        f.with_suffix(".yok").write_text("", encoding="utf-8")
+                    continue
+                if f:
+                    f.write_text(text, encoding="utf-8")
+            fx = parse_tcmb(text)
+            if fx["rates"]:
+                return fx
+        return None
+    except Exception as e:  # ağ hatası, bozuk XML vb.
+        old = sorted(Path(cache_dir).glob("kur-*.xml")) if cache_dir and Path(cache_dir).is_dir() else []
+        if old:
+            print(f"::warning::TCMB kuru alınamadı ({e}); saklanan son kur kullanılıyor: {old[-1].name}")
+            try:
+                return parse_tcmb(old[-1].read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        print(f"::warning::TCMB kuru alınamadı ({e}); döviz hesapları TL karşılığı olmadan gösterilecek.")
+        return None
+
+
+def apply_fx(ledger: dict | None, fx: dict | None) -> None:
+    """Döviz hesaplarının bakiyesine TL karşılığını ve kur bilgisini ekler."""
+    if not ledger:
+        return
+    total, complete = 0.0, True
+    for b in ledger["balances"]:
+        if b["currency"] == "TL":
+            total += b["balance"]
+            continue
+        rate = (fx or {}).get("rates", {}).get(b["currency"])
+        if rate:
+            b["rate"] = rate
+            b["tl_equiv"] = round(b["balance"] * rate, 2)
+            total += b["tl_equiv"]
+        else:
+            complete = False
+    ledger["fx"] = {"date": fx["date"], "source": fx["source"],
+                    "rates": {b["currency"]: b["rate"] for b in ledger["balances"] if b.get("rate")}} if fx else None
+    has_fx = any(b["currency"] != "TL" for b in ledger["balances"])
+    ledger["total_tl"] = round(total, 2) if has_fx and complete and len(ledger["balances"]) > 1 else None
+
+
 # ---------------------------------------------------------------- Hareketler
 
 HAREKET_COLS = {
@@ -241,12 +362,17 @@ def parse_hareketler(text: str) -> dict:
             "amount": abs(amt),
         })
     tx.sort(key=lambda x: x["date"])
+    for t in tx:
+        t["currency"] = account_currency(t["account"])
 
-    # Hesap bakiyeleri
+    # Hesap bakiyeleri (her hesap kendi para biriminde)
     balances: dict[str, float] = {}
     for t in tx:
         sign = -1 if t["kind"] == "out" else 1
         balances[t["account"]] = balances.get(t["account"], 0.0) + sign * t["amount"]
+
+    # Aylık, kategori ve tadilat toplamları TL'dir; döviz hesabı hareketleri bunlara karıştırılmaz.
+    all_tx, tx = tx, [t for t in tx if t["currency"] == "TL"]
 
     # Aylık gelir/gider
     monthly: dict[str, dict] = {}
@@ -275,16 +401,17 @@ def parse_hareketler(text: str) -> dict:
     tad_out = sum(t["amount"] for t in tx if t["kind"] == "out" and
                   ("tadilat" in tr_lower(t["account"]) or "tadilat" in tr_lower(t["category"])))
 
-    recent = [t for t in reversed(tx) if t["kind"] != "open"][:25]
+    recent = [t for t in reversed(all_tx) if t["kind"] != "open"][:25]
     return {
-        "balances": [{"account": a, "balance": round(b, 2)} for a, b in balances.items()],
+        "balances": [{"account": a, "balance": round(b, 2), "currency": account_currency(a)}
+                     for a, b in balances.items()],
         "monthly": [monthly[k] for k in sorted(monthly)],
         "cats_in": sorted(([k, round(v, 2)] for k, v in cats_in.items()), key=lambda x: -x[1]),
         "cats_out": sorted(([k, round(v, 2)] for k, v in cats_out.items()), key=lambda x: -x[1]),
         "tadilat": {"in": round(tad_in, 2), "out": round(tad_out, 2)},
         "recent": recent,
-        "first_date": tx[0]["date"] if tx else None,
-        "last_date": tx[-1]["date"] if tx else None,
+        "first_date": all_tx[0]["date"] if all_tx else None,
+        "last_date": all_tx[-1]["date"] if all_tx else None,
     }
 
 
@@ -308,6 +435,10 @@ def main() -> None:
     ap.add_argument("--out", default=str(ROOT / "dist"))
     ap.add_argument("--today", default=None, help="YYYY-MM-DD (test için)")
     ap.add_argument("--sample", action="store_true", help="Sayfada 'ÖRNEK VERİ' uyarısı göster")
+    ap.add_argument("--kur", default=None,
+                    help="TCMB kur XML dosyası (test için); verilmezse önceki iş gününün kuru TCMB arşivinden alınır")
+    ap.add_argument("--kur-cache", default=os.environ.get("TCMB_KUR_CACHE") or None,
+                    help="Kur dosyalarının saklandığı klasör (günde bir indirme)")
     a = ap.parse_args()
     if not a.sunum:
         sys.exit("--sunum veya SUNUM_CSV_URL gerekli")
@@ -324,6 +455,8 @@ def main() -> None:
         for f in sunum["flats"]:
             f.pop("months", None)
     hareket = parse_hareketler(read_source(a.hareketler)) if a.hareketler else None
+    if hareket and any(b["currency"] != "TL" for b in hareket["balances"]):
+        apply_fx(hareket, fetch_tcmb(today, a.kur, a.kur_cache))
     allow = set(config.get("kvkk_allow", []))
     raporlar = reports.load_reports(allow=allow)
 
