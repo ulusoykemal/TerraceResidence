@@ -76,10 +76,16 @@ function adEslesir(gonderen, ad) {
   if (g[0] === a[0] && g[g.length - 1] === a[a.length - 1]) return true;
   return a.every(function (w) { return g.indexOf(w) >= 0; });
 }
-/** malikler: [[ad, daire], ...]. Göndereni tanıyan dairelerin tekil listesi. */
-function malikDaireleri(gonderen, malikler) {
+/**
+ * malikler: [[ad, daire, malikMi], ...]. Göndereni tanıyan dairelerin tekil listesi.
+ * yalnizMalik: kiracıları sayma (birden çok dairesi olan malikin ödemesi daireleri arasında paylaştırılır).
+ */
+function malikDaireleri(gonderen, malikler, yalnizMalik) {
   var d = [];
-  (malikler || []).forEach(function (m) { if (adEslesir(gonderen, m[0]) && d.indexOf(m[1]) < 0) d.push(m[1]); });
+  (malikler || []).forEach(function (m) {
+    if (yalnizMalik && m[2] === false) return;
+    if (adEslesir(gonderen, m[0]) && d.indexOf(m[1]) < 0) d.push(m[1]);
+  });
   return d;
 }
 function normHesap(s) { return String(s || '').replace(/[\s']/g, ''); }
@@ -208,10 +214,14 @@ function siniflandir(h, es) {
       // Açıklamada daire yoksa: Malik irtibatları'ndaki malik/kiracı adlarıyla karşılaştır
       var md = malikDaireleri(h.karsi, es.malikler);
       if (md.length === 1) sonuc.daire = md[0];
-      else sonuc.olasi = md;  // aynı kişinin birden çok dairesi var: sizin seçiminiz gerekir
+      else if (md.length > 1 && malikDaireleri(h.karsi, es.malikler, true).length === md.length) {
+        // Birden çok dairenin maliki: ödeme dağıtımda bu daireler arasında paylaştırılır
+        sonuc.daire = md[0];
+        sonuc.daireler = md;
+      } else sonuc.olasi = md;  // kimin adına olduğu belirsiz: sizin seçiminiz gerekir
     }
     if (!sonuc.kategori) sonuc.kategori = sonuc.daire ? 'Aidat' : 'Diğer gelir';
-    if (sonuc.daire) sonuc.siteAciklama = sonuc.kategori + ' ödemesi, ' + sonuc.daire;
+    if (sonuc.daire) sonuc.siteAciklama = sonuc.kategori + ' ödemesi, ' + (sonuc.daireler ? sonuc.daireler.join(' ve ') : sonuc.daire);
     else sonuc.durum = 'Kontrol bekliyor';
   } else {
     if (!sonuc.kategori) { sonuc.kategori = 'Sınıflandırılmadı'; sonuc.durum = 'Kontrol bekliyor'; }
@@ -250,6 +260,7 @@ function gecikmeAy(vade, gun) { return gun > vade ? Math.ceil((gun - vade) / 30)
 function aidatDagit(kalemler, odemeler, milat, bugun, oran) {
   oran = oran || 0.05;
   var log = [], fazla = [];
+  function daireli(x, d) { if (d) x.daire = d; return x; }
   function borc(s) { return yuvarla(s.faizKalan + s.ana); }
   function tahakkuk(s, gun) {
     var ay = gecikmeAy(s.k.vade, gun);
@@ -277,10 +288,29 @@ function aidatDagit(kalemler, odemeler, milat, bugun, oran) {
     }
     return s;
   });
+  // Ödemenin hangi kalemlere hangi sırayla gideceği.
+  // Tek daire: o dairenin kalemleri, sırayla. Havuz (aynı malikin birden çok dairesi):
+  //   1) ödemede yazan dairenin vadesi gelmiş kalemleri, 2) gruptaki tüm dairelerin vadesi gelmiş
+  //   kalemleri (en eski önce), 3) kalan tüm kalemler vade sırasıyla (eşitlikte yazan daire önce).
+  function sira(o) {
+    var idx = st.map(function (s, i) { return i; });
+    if (!o.havuz) return idx.filter(function (i) { return !o.daire || !st[i].k.daire || st[i].k.daire === o.daire; });
+    function vadeSirasi(a, b) {
+      var va = st[a].k.vade === null ? Infinity : st[a].k.vade, vb = st[b].k.vade === null ? Infinity : st[b].k.vade;
+      if (va !== vb) return va - vb;
+      var oa = st[a].k.daire === o.daire ? 0 : 1, ob = st[b].k.daire === o.daire ? 0 : 1;
+      return oa - ob || a - b;
+    }
+    function gelmis(i) { return st[i].k.vade !== null && st[i].k.vade <= o.gun; }
+    var a = idx.filter(function (i) { return st[i].k.daire === o.daire && gelmis(i); });
+    var b = idx.filter(gelmis).sort(vadeSirasi);
+    var c = idx.slice().sort(vadeSirasi);
+    return a.concat(b, c);
+  }
   odemeler.forEach(function (o) {
-    var kalan = yuvarla(o.tutar);
-    for (var i = 0; i < st.length && kalan > 0; i++) {
-      var s = st[i];
+    var kalan = yuvarla(o.tutar), sr = sira(o);
+    for (var j = 0; j < sr.length && kalan > 0; j++) {
+      var s = st[sr[j]];
       if (!s.acik) continue;
       tahakkuk(s, o.gun);
       var u = uygula(s, kalan);
@@ -289,19 +319,19 @@ function aidatDagit(kalemler, odemeler, milat, bugun, oran) {
       s.odenenYeni = yuvarla(s.odenenYeni + u.odenen);
       kalan = yuvarla(kalan - u.odenen);
       if (borc(s) <= 0) { s.acik = false; s.kapanis = o.gun; }
-      log.push({ gun: o.gun, ref: o.ref, odeme: o.tutar, kalem: s.k.ad, gecikmeye: u.faiz,
-                 anaparaya: yuvarla(u.odenen - u.faiz), kalanBorc: borc(s) });
+      log.push(daireli({ gun: o.gun, ref: o.ref, odeme: o.tutar, kalem: s.k.ad, gecikmeye: u.faiz,
+                 anaparaya: yuvarla(u.odenen - u.faiz), kalanBorc: borc(s) }, s.k.daire || o.daire));
     }
     if (kalan > 0) {
-      fazla.push({ gun: o.gun, tutar: kalan, ref: o.ref });
-      log.push({ gun: o.gun, ref: o.ref, odeme: o.tutar, kalem: 'Fazladan ödeme', gecikmeye: 0, anaparaya: kalan, kalanBorc: 0 });
+      fazla.push(daireli({ gun: o.gun, tutar: kalan, ref: o.ref }, o.daire));
+      log.push(daireli({ gun: o.gun, ref: o.ref, odeme: o.tutar, kalem: 'Fazladan ödeme', gecikmeye: 0, anaparaya: kalan, kalanBorc: 0 }, o.daire));
     }
   });
   st.forEach(function (s) { if (s.dokunuldu && s.acik) tahakkuk(s, bugun); });
   return {
     kalemler: st.map(function (s) {
-      return { ad: s.k.ad, dokunuldu: s.dokunuldu, faizToplam: s.faizToplam,
-               odenenToplam: yuvarla((s.k.tabanOdenen || 0) + s.odenenYeni), kapanis: s.kapanis, kalanBorc: borc(s) };
+      return daireli({ ad: s.k.ad, dokunuldu: s.dokunuldu, faizToplam: s.faizToplam,
+               odenenToplam: yuvarla((s.k.tabanOdenen || 0) + s.odenenYeni), kapanis: s.kapanis, kalanBorc: borc(s) }, s.k.daire);
     }),
     log: log, fazla: fazla
   };
@@ -388,25 +418,56 @@ function aidatDagitimi_(ss) {
       var daire = String(r[S.DAIRE]).trim().toUpperCase(), gun = gunNo(r[S.TARIH]);
       if (r[S.TUR] !== 'Gelir' || !daire || r[S.DURUM] === 'Hariç' || r[S.DURUM] === 'Kontrol bekliyor') return;
       if (AYAR.AIDAT_KATEGORILERI.indexOf(r[S.KATEGORI]) < 0 || gun === null || gun < milat) return;
-      (odemeler[daire] = odemeler[daire] || []).push({ gun: gun, tutar: parseTutar(r[S.TUTAR]), ref: r[S.ID], saat: r[S.SAAT] });
+      (odemeler[daire] = odemeler[daire] || []).push({ daire: daire, gun: gun, tutar: parseTutar(r[S.TUTAR]), ref: r[S.ID], saat: r[S.SAAT], karsi: r[S.KARSI] });
     });
   }
+  // Birden çok dairesi olan malik ödediyse ödeme o dairelerin havuzuna gider; bu daireler birlikte hesaplanır.
+  var malikler = malikListesi_(ss), birlikte = {};
+  function kok(d) { while (birlikte[d] && birlikte[d] !== d) d = birlikte[d]; return d; }
+  Object.keys(odemeler).forEach(function (daire) {
+    odemeler[daire].forEach(function (o) {
+      var md = o.karsi ? malikDaireleri(o.karsi, malikler, true) : [];
+      if (md.length < 2 || md.indexOf(daire) < 0) return;
+      o.havuz = true;
+      md.forEach(function (d) { var a = kok(d), b = kok(daire); if (a !== b) birlikte[a] = b; });
+    });
+  });
 
   var deger = sekme.getRange(1, 1, n, sutun).getDisplayValues();
   var yonetilen = JSON.parse(props.getProperty('AIDAT_YONETILEN') || '{}'), yeniYonetilen = {};
   var yazilacak = [], logSatir = [];
   var satirNo = {};
   for (var i = 1; i < n; i++) satirNo[String(deger[i][0]).trim().toUpperCase()] = i + 1;
+  // Birlikte hesaplanacak daire grupları (çoğu tek daire)
+  var gruplar = {};
   Object.keys(bas.kayit).forEach(function (daire) {
     if (!satirNo[daire]) return;
-    var kay = { satir: satirNo[daire], bloklar: bas.kayit[daire].bloklar }, r = kay.satir - 1;  // satır eklenmiş olabilir: koda göre bul
-    var kalemler = yapi.bloklar.map(function (bl, i) {
-      var t = kay.bloklar[i];
-      return { ad: bl.ad, anapara: parseTutar(deger[r][bl.ana]) || 0, vade: gunNo(deger[r][bl.vade]),
-               tabanTarih: kalemKapali_(t) ? gunNo(t.tarih) : null, tabanOdenen: parseTutar(t.odenen) || 0 };
+    var g = kok(daire);
+    (gruplar[g] = gruplar[g] || []).push(daire);
+  });
+  Object.keys(gruplar).forEach(function (g) {
+    var uyeler = gruplar[g], tek = uyeler.length === 1, kalemler = [], od = [];
+    uyeler.forEach(function (daire) {
+      var r = satirNo[daire] - 1;  // satır eklenmiş olabilir: koda göre bul
+      yapi.bloklar.forEach(function (bl, i) {
+        var t = bas.kayit[daire].bloklar[i];
+        kalemler.push({ daire: tek ? undefined : daire, ad: bl.ad, anapara: parseTutar(deger[r][bl.ana]) || 0, vade: gunNo(deger[r][bl.vade]),
+                        tabanTarih: kalemKapali_(t) ? gunNo(t.tarih) : null, tabanOdenen: parseTutar(t.odenen) || 0 });
+      });
+      od = od.concat((odemeler[daire] || []).map(function (o) {
+        return { daire: tek ? undefined : daire, havuz: !tek && o.havuz, gun: o.gun, tutar: o.tutar, ref: o.ref, saat: o.saat };
+      }));
     });
-    var od = (odemeler[daire] || []).sort(function (a, b) { return a.gun - b.gun || (a.saat < b.saat ? -1 : 1); });
-    var sonuc = aidatDagit(kalemler, od, milat, bugun, AYAR.GECIKME_ORANI);
+    od.sort(function (a, b) { return a.gun - b.gun || (a.saat < b.saat ? -1 : a.saat > b.saat ? 1 : 0); });
+    var sonucG = aidatDagit(kalemler, od, milat, bugun, AYAR.GECIKME_ORANI);
+    uyeler.forEach(function (daire) { daireyeYaz(daire, {
+      kalemler: sonucG.kalemler.filter(function (k) { return tek || k.daire === daire; }),
+      fazla: sonucG.fazla.filter(function (f) { return tek || f.daire === daire; }),
+      log: sonucG.log.filter(function (l) { return tek || l.daire === daire; })
+    }); });
+  });
+  function daireyeYaz(daire, sonuc) {
+    var kay = { satir: satirNo[daire], bloklar: bas.kayit[daire].bloklar };
     sonuc.kalemler.forEach(function (k, i) {
       var bl = yapi.bloklar[i], anahtar = daire + ':' + i, t = kay.bloklar[i];
       if (k.dokunuldu) {
@@ -437,7 +498,8 @@ function aidatDagitimi_(ss) {
     sonuc.log.forEach(function (l) {
       logSatir.push([daire, gunMetni(l.gun), l.odeme, l.kalem, l.gecikmeye, l.anaparaya, l.kalanBorc, l.ref]);
     });
-  });
+  }
+  logSatir.sort(function (a, b) { return satirNo[a[0]] - satirNo[b[0]]; });  // tablodaki daire sırası
 
   // Yalnızca değişen hücreleri yaz (formüllere dokunmadan)
   var mevcutFormul = sekme.getRange(1, 1, n, sutun).getFormulas(), mevcutDeger = sekme.getRange(1, 1, n, sutun).getValues();
@@ -654,20 +716,20 @@ function malikListesi_(ss) {
   var sekme = ss.getSheetByName(AYAR.SEKME_MALIK), liste = [];
   if (!sekme || sekme.getLastRow() < 2) return liste;
   var v = sekme.getRange(1, 1, sekme.getLastRow(), Math.min(sekme.getLastColumn(), 12)).getDisplayValues();
-  var bas = -1, cBirim = -1, cAd = [];
+  var bas = -1, cBirim = -1, cAd = [], malikSutun = {};
   for (var i = 0; i < Math.min(5, v.length) && bas < 0; i++) {
     v[i].forEach(function (h, j) {
       var t = adKatla(h);
       if (/^BIRIM|^DAIRE/.test(t)) cBirim = j;
-      else if (/MALIK|KIRACI/.test(t)) cAd.push(j);
+      else if (/MALIK|KIRACI/.test(t)) { cAd.push(j); if (/MALIK/.test(t)) malikSutun[j] = true; }
     });
-    if (cBirim >= 0 && cAd.length) bas = i; else { cBirim = -1; cAd = []; }
+    if (cBirim >= 0 && cAd.length) bas = i; else { cBirim = -1; cAd = []; malikSutun = {}; }
   }
   if (bas < 0) return liste;
   for (var r = bas + 1; r < v.length; r++) {
     var daire = String(v[r][cBirim]).trim().toUpperCase().replace(/[\s-]/g, '');
     if (!/^[A-Z]{1,2}\d{1,3}$/.test(daire)) continue;
-    cAd.forEach(function (c) { adParcala(v[r][c]).forEach(function (ad) { liste.push([ad, daire]); }); });
+    cAd.forEach(function (c) { adParcala(v[r][c]).forEach(function (ad) { liste.push([ad, daire, !!malikSutun[c]]); }); });
   }
   return liste;
 }

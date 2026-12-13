@@ -64,8 +64,12 @@ Kuveyt Türk her para giriş/çıkışında denetçinin Gmail'ine bildirim e-pos
 
 - Daire kodu önce banka açıklamasında aranır (B17, b-17, B 17), yoksa gönderen adından bulunur:
   önce Eşleştirme'de öğrenilmiş gönderenler, sonra **Malik irtibatları** sekmesindeki malik ve kiracı
-  adları (yalnızca okunur, adlar hiçbir yere yazılmaz). Aynı kişinin birden çok dairesi varsa satır
-  Kontrol bekliyor olur ve uyarı e-postası olası daireleri listeler.
+  adları (yalnızca okunur, adlar hiçbir yere yazılmaz). Aynı ad birden çok dairede kiracı vb. olarak
+  geçiyorsa satır Kontrol bekliyor olur ve uyarı e-postası olası daireleri listeler.
+- **Birden çok dairesi olan malik** (Malik irtibatları'nın malik sütununda adı birden çok dairede geçen)
+  ödeme yaptığında ödeme bu dairelerin ortak havuzuna gider: önce açıklamada yazan dairenin vadesi gelmiş
+  borçları, kalanı diğer dairelerin vadesi gelmiş borçları (en eski önce), en son gelecek aylar peşin.
+  Kiracıların ödemesi yalnızca kendi dairesine gider.
   Açıklamada kod bulunduğunda gönderen adı Eşleştirme'ye kendiliğinden eklenir.
 - Bulunamayan hareketler **Kontrol bekliyor** (sarı) olur ve e-postayla bildirilir. Banka_Ham'da
   Daire sütunundan daireyi seçmeniz yeterli; script satırı onaylar ve göndereni öğrenir.
