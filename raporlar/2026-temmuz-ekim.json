@@ -1,0 +1,98 @@
+{
+  "slug": "2026-temmuz-ekim",
+  "title": "Denetim Raporu",
+  "period_label": "01 Temmuz – 31 Ekim 2026",
+  "period_start": "2026-07-01",
+  "period_end": "2026-10-31",
+  "prepared_by": "Kemal ULUSOY",
+  "prepared_role": "Denetçi",
+  "prepared_date": "2026-11-08",
+  "subtitle": "Dönemsel gelir, gider, banka hareketleri ve daire borç durumunun incelenmesi",
+  "general": "Rapor; 08.11.2026 tarihli gelir-gider çalışma dosyası, banka hareketleri ve 08.11.2026 saat 03.11 itibarıyla güncellenmiş denetçi takip dosyasındaki bilgiler esas alınarak hazırlanmıştır. İnceleme dönemi 01.07.2026–31.10.2026’dır.",
+  "income": [
+    ["Aidat tahsilatları", 224255.00],
+    ["Döviz bozdurma – kaynak dönüşümü", 19108.96],
+    ["Tadilat payı tahsilatları", 6000.00],
+    ["Gecikme faizi tahsilatları", 1140.00]
+  ],
+  "income_note": "Toplam banka girişi 250.503,96 TL’dir. Bunun 19.108,96 TL’si döviz bozdurma işlemidir; yeni bir işletme geliri olarak değerlendirilmemelidir.",
+  "expense_categories": [
+    {"name": "Su faturaları", "items": [
+      ["2026-08-03", "", 73052.08], ["2026-08-31", "", 22054.98], ["2026-09-30", "", 4007.38], ["2026-10-30", "", 31.36]]},
+    {"name": "Havuz işletmesi ve havuz çevresi temizliği", "items": [
+      ["2026-07-01", "Havuz operatörü ve havuz çevresi temizlik hizmeti", 25000.00],
+      ["2026-08-01", "Temmuz ayı havuz operatörü ve havuz çevresi temizlik hizmeti", 20000.00],
+      ["2026-08-30", "Ağustos ayı havuz operatörü ve havuz çevresi temizlik hizmeti", 20000.00]]},
+    {"name": "Bakım, onarım ve teknik işler", "items": [
+      ["2026-07-01", "Havuz ekipmanı için silikon ve eldiven", 2840.00],
+      ["2026-07-09", "Spor salonu priz, raket ve sıvı sabun", 740.00],
+      ["2026-07-16", "Güvenlik kamerası adaptörü", 375.00],
+      ["2026-07-16", "Güvenlik kamerası kartı", 650.00],
+      ["2026-07-18", "Fayans ve mermer işçiliği", 1430.00],
+      ["2026-07-21", "Havuz toz asidi", 1200.00],
+      ["2026-07-21", "Yönetim noter ücreti (teknik işler kapsamında sınıflandırıldı)", 2850.00],
+      ["2026-07-28", "A blok tavan boya malzemesi ve işçiliği", 2000.00],
+      ["2026-07-31", "Site güvenlik kamerası yıllık erişim ücreti", 4200.00],
+      ["2026-08-01", "Motosiklet park alanı boya malzemesi ve işçiliği", 5000.00],
+      ["2026-08-02", "Yabani otları kurutmak için ilaçlama", 2000.00],
+      ["2026-08-04", "Otomatik kapı fotosel tamiri", 1000.00],
+      ["2026-09-02", "Havuz sıvı asidi ve motor kapağı", 2500.00],
+      ["2026-09-05", "Hortum, dirsek, maşon ve rekor aparatları", 550.00],
+      ["2026-09-05", "Hidrofor tankı değişimi, pano tamiri, işçilik ve malzeme", 9000.00],
+      ["2026-09-07", "Su tankeri kablo kanalı malzemesi ve işçiliği", 1000.00],
+      ["2026-09-13", "Sinyal genişletici ve akıllı priz", 2935.00],
+      ["2026-10-03", "Havuz bakım ve onarımı", 8250.00],
+      ["2026-10-06", "Çocuk parkı tıkanıklığının açılması, beton ve boru değişimi", 3900.00],
+      ["2026-10-29", "Elektrik tamiri", 2000.00],
+      ["2026-10-30", "Ortak alan su borusu değişim malzemesi ve işçiliği", 750.00]]},
+    {"name": "Ortak alan temizliği", "items": [
+      ["2026-07-03", "A ve B blok ortak alan genel temizliği", 4000.00],
+      ["2026-07-12", "A ve B blok ortak alan genel temizliği ve malzeme", 4370.00],
+      ["2026-07-21", "A ve B blok ortak alan genel temizliği ve malzeme", 4000.00],
+      ["2026-07-31", "A ve B blok ortak alan genel temizliği ve malzeme", 5500.00],
+      ["2026-08-11", "A ve B blok ortak alan genel temizliği ve malzeme", 4900.00],
+      ["2026-08-23", "A ve B blok ortak alan genel temizliği", 4000.00],
+      ["2026-09-03", "A ve B blok ortak alan genel temizliği", 4000.00],
+      ["2026-09-13", "A ve B blok ortak alan genel temizliği ve malzeme", 4665.00],
+      ["2026-09-22", "A ve B blok ortak alan genel temizliği ve malzeme", 4500.00],
+      ["2026-10-07", "A ve B blok ortak alan genel temizliği", 4000.00],
+      ["2026-10-22", "A ve B blok ortak alan genel temizliği", 4000.00]]},
+    {"name": "Yönetim ve denetim ücretleri", "items": [
+      ["2026-07-01", "Yönetim ve denetim ücretleri", 11009.00],
+      ["2026-08-01", "Yönetim ve denetim ücretleri (denetçi ödemeleri birleştirilmiştir)", 11009.00],
+      ["2026-09-01", "Yönetim ve denetim ücretleri", 11009.00],
+      ["2026-10-01", "Yönetim ve denetim ücretleri", 11009.00]]},
+    {"name": "Elektrik faturaları", "items": [
+      ["2026-07-27", "", 8825.00], ["2026-08-27", "", 11645.00], ["2026-09-28", "", 7215.00], ["2026-10-26", "", 3280.00]]},
+    {"name": "Asansör bakımı", "items": [
+      ["2026-07-28", "Asansör bakımı", 4000.00],
+      ["2026-08-29", "Asansör bakımı", 4000.00],
+      ["2026-10-02", "Asansör bakımı", 5000.00]]}
+  ],
+  "bank_monthly": [
+    ["Temmuz", 84170.00, 82989.00],
+    ["Ağustos", 46375.00, 178661.06],
+    ["Eylül", 74328.96, 51381.38],
+    ["Ekim", 45630.00, 42220.36]
+  ],
+  "opening_balance": 150589.22,
+  "closing_balance": 45841.38,
+  "bank_note": "Dönem içinde yapılan ödemeler, hesaba giren paralardan 104.747,84 TL daha fazladır. Ağustos ayındaki yüksek çıkış bu azalışta belirleyicidir.",
+  "debt_summary": {
+    "as_of": "2026-10-31",
+    "flat_count": 62,
+    "debtor_count": 31,
+    "aidat": 86267.00,
+    "tadilat": 980.00,
+    "principal": 77765.00,
+    "principal_aidat": 76785.00,
+    "principal_tadilat": 980.00,
+    "late_fee": 9482.00
+  },
+  "evaluation": [
+    "Dönem giderleri gelirlerden 104.747,84 TL fazla olsa da geçmişten gelen birikim sayesinde hesaplar sürdürülebilir kalmıştır. Yönetimin gecikme faizlerini takip ederek sıkı tahsilat politikası izlemesi, ödemelerini düzenli yapmayan maliklere karşı icra takibi başlatması önerilir.",
+    "İncelenen dönemdeki harcamaların tamamı banka hesabı üzerinden gerçekleştirilmiş; banka hareketleri gider dökümüyle karşılaştırılarak muhasebeleştirilmiştir. İncelenen banka kayıtları ile gider dökümü arasında açıklanamayan bir fark tespit edilmemiştir.",
+    "Elektrik, su ve diğer fatura ödemeleri otomatik ödeme talimatı ile yapılmakta olup faturalar vadesinde ve zamanında ödenmektedir.",
+    "Tadilat, bakım ve onarım işleri öncesinde piyasa araştırması yapılmakta; işler piyasa koşullarına kıyasla oldukça ekonomik bedellerle gerçekleştirilmektedir. Bu uygulama, ortak giderlerin verimli kullanılmasına katkı sağlamaktadır."
+  ]
+}

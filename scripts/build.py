@@ -25,6 +25,9 @@ import sys
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import reports  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 
 AYLAR = ["ocak", "şubat", "mart", "nisan", "mayıs", "haziran",
@@ -321,6 +324,8 @@ def main() -> None:
         for f in sunum["flats"]:
             f.pop("months", None)
     hareket = parse_hareketler(read_source(a.hareketler)) if a.hareketler else None
+    allow = set(config.get("kvkk_allow", []))
+    raporlar = reports.load_reports(allow=allow)
 
     data = {
         "generated_at": (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M"),
@@ -329,8 +334,9 @@ def main() -> None:
         "config": config,
         "dues": sunum,
         "ledger": hareket,
+        "reports": [reports.summary(r) for r in raporlar],
     }
-    kvkk_guard(data, set(config.get("kvkk_allow", [])))
+    kvkk_guard(data, allow)
 
     tpl = (ROOT / "templates" / "index.html").read_text(encoding="utf-8")
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
@@ -338,10 +344,12 @@ def main() -> None:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "index.html").write_text(html, encoding="utf-8")
+    reports.write_all(raporlar, out, config.get("site_name", "Şeffaflık Paneli"), data["generated_at"])
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
     (out / ".nojekyll").write_text("", encoding="utf-8")
     print(f"OK: {len(sunum['flats'])} daire, {len(sunum['months'])} ay"
           + (f", {len(hareket['recent'])}+ hareket" if hareket else ", hareket verisi yok")
+          + f", {len(raporlar)} denetim raporu"
           + f" -> {out/'index.html'}")
 
 

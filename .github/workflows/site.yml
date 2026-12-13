@@ -6,7 +6,7 @@ on:
   workflow_dispatch: {}       # Actions sekmesinden "Run workflow" ile elle
   push:
     branches: [main]
-    paths: ["templates/**", "scripts/**", "apps-script/**", "tests/**", "site.config.json", ".github/workflows/site.yml"]
+    paths: ["templates/**", "scripts/**", "raporlar/**", "apps-script/**", "tests/**", "site.config.json", ".github/workflows/site.yml"]
 
 permissions:
   contents: read
