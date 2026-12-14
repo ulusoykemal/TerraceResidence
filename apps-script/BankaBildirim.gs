@@ -311,7 +311,9 @@ function gecikmeAy(vade, gun) { return gun > vade ? Math.ceil((gun - vade) / 30)
  * Bir dairenin ödemelerini en eski açık kalemden başlayarak dağıtır.
  * kalemler: [{ad, anapara, vade (gunNo), tabanTarih (gunNo|null), tabanOdenen}] vade sırasıyla.
  *   tabanTarih dolu olan kalem milattan önce kapanmıştır, dokunulmaz.
- *   tabanOdenen: milattan önce elle girilmiş kısmi ödeme (milat gününde ödenmiş sayılır).
+ *   tabanOdenen: milattan önce elle girilmiş kısmi ödeme. tabanOdemeGun (gunNo) varsa o gün ödenmiş sayılır
+ *   (gecikme o güne kadar; kalan borç milatta tablodaki gibi; milattan sonraki aylar kalan anaparadan);
+ *   yoksa milat gününde ödenmiş sayılır.
  * odemeler: [{gun, tutar, ref}] tarih sırasıyla, milattan itibaren.
  * Kurallar: kısmi ödeme önce kalemin gecikmesine, sonra anaparaya sayılır (TBK m.100);
  * gecikme her yeni ayda o anki kalan anapara üzerinden %5 işler; vade sabittir.
@@ -341,8 +343,17 @@ function aidatDagit(kalemler, odemeler, milat, bugun, oran) {
     var s = { k: k, acik: !k.tabanTarih && k.anapara > 0, ana: k.anapara || 0, faizKalan: 0, faizToplam: 0,
               ay: 0, odenenYeni: 0, kapanis: null, dokunuldu: false };
     if (s.acik) {
-      tahakkuk(s, milat);
-      if (k.tabanOdenen) uygula(s, k.tabanOdenen);
+      if (k.tabanOdenen && k.tabanOdemeGun !== null && k.tabanOdemeGun !== undefined && k.tabanOdemeGun <= milat) {
+        // Milattan önce tarihli kısmi ödeme: gecikme o güne kadar hesaplanır, kalan borç milatta tabloda
+        // yazdığı gibi kabul edilir (milattan önceki aylara yeni gecikme eklenmez); milattan sonra başlayan
+        // her ay için kalan anaparanın %5'i eklenir.
+        tahakkuk(s, k.tabanOdemeGun);
+        uygula(s, k.tabanOdenen);
+        s.ay = Math.max(s.ay, gecikmeAy(k.vade, milat));
+      } else {
+        tahakkuk(s, milat);
+        if (k.tabanOdenen) uygula(s, k.tabanOdenen);
+      }
       if (borc(s) <= 0) s.acik = false;
     }
     return s;
@@ -511,7 +522,8 @@ function aidatDagitimi_(ss) {
       yapi.bloklar.forEach(function (bl, i) {
         var t = bas.kayit[daire].bloklar[i];
         kalemler.push({ daire: tek ? undefined : daire, ad: bl.ad, anapara: parseTutar(deger[r][bl.ana]) || 0, vade: gunNo(deger[r][bl.vade]),
-                        tabanTarih: kalemKapali_(t) ? gunNo(t.tarih) : null, tabanOdenen: parseTutar(t.odenen) || 0 });
+                        tabanTarih: kalemKapali_(t) ? gunNo(t.tarih) : null, tabanOdenen: parseTutar(t.odenen) || 0,
+                        tabanOdemeGun: kalemKapali_(t) ? null : gunNo(t.tarih) });
       });
       od = od.concat((odemeler[daire] || []).map(function (o) {
         return { daire: tek ? undefined : daire, havuz: !tek && o.havuz, gun: o.gun, tutar: o.tutar, ref: o.ref, saat: o.saat };

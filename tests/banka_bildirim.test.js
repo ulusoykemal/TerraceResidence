@@ -313,3 +313,25 @@ test('Hem aidat hem tadilat geçen ödeme kontrole düşer, daire öneri olarak 
   assert.deepStrictEqual(s.olasi, ['A1']);
   assert.ok(s.not);
 });
+
+test('Milattan önce tarihli kısmi ödeme: gecikme ödeme gününe kadar, sonrası kalan anaparadan (B27 Ekim)', () => {
+  const g = B.gunNo;
+  const k = () => [
+    { ad: 'Ağustos 2026', anapara: 1300, vade: g('31.08.2026'), tabanTarih: null, tabanOdenen: 0 },
+    { ad: 'Eylül 2026', anapara: 1300, vade: g('30.09.2026'), tabanTarih: g('01.10.2026'), tabanOdenen: 1365 },
+    // 01.11'de 1.350 ödenmiş (1 ay gecikme 65 + anaparanın 1.285'i), 15 kalmış
+    { ad: 'Ekim 2026', anapara: 1300, vade: g('31.10.2026'), tabanTarih: null, tabanOdenen: 1350, tabanOdemeGun: g('01.11.2026') },
+    { ad: 'Kasım 2026', anapara: 1300, vade: g('30.11.2026'), tabanTarih: null, tabanOdenen: 0 }];
+  // Ekim borcu milatta tablodaki gibi 15 (80 değil); milattan sonra başlayan 3. ayda 15'in %5'i eklenir
+  let r = B.aidatDagit(k(), [], g('01.12.2026'), g('14.12.2026'));
+  assert.strictEqual(r.kalemler[2].kalanBorc, 15);
+  r = B.aidatDagit(k(), [{ gun: g('02.01.2027'), tutar: 1, ref: 'x' }], g('01.12.2026'), g('02.01.2027'));
+  assert.strictEqual(r.kalemler[0].kalanBorc > 1500, true);
+  r = B.aidatDagit(k().slice(2, 3), [{ gun: g('02.01.2027'), tutar: 0.75, ref: 'x' }], g('01.12.2026'), g('02.01.2027'));
+  assert.strictEqual(r.kalemler[0].kalanBorc, 15);
+  // Gerçek akış: 02.12'de 1.350 (Ağustos'a), 14.12'de 235 -> Ağustos 210, Ekim 15, Kasım'dan 10 düşer
+  r = B.aidatDagit(k(), [{ gun: g('02.12.2026'), tutar: 1350, ref: 'a' }, { gun: g('14.12.2026'), tutar: 235, ref: 'b' }], g('01.12.2026'), g('14.12.2026'));
+  assert.strictEqual(r.kalemler[0].kalanBorc, 0);
+  assert.strictEqual(r.kalemler[2].kalanBorc, 0);
+  assert.strictEqual(r.kalemler[3].kalanBorc, 1355);
+});
