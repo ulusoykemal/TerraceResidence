@@ -145,10 +145,14 @@ function alan(metin, ad) {
  */
 function parseBildirim(konu, govde) {
   var t = (String(govde || '')).replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!/Tutar\s*:/.test(t)) return null;
+  // Hareket bildirimi değilse (e-posta doğrulama vb.) null. Banka iki biçim kullanıyor:
+  //   "... hesabınıza FAST ile para geldi. Tutar: 200.00 TL Gönderen: ..."
+  //   "... hesabınıza 10.075,00 TL geldi. Gönderen: ... İşlem Zamanı: ... Açıklama: ..."
+  if (!/Tutar\s*:/.test(t) && !/numaralı hesab/i.test(t)) return null;
 
   var r = { eksik: [] };
-  var tm = t.match(/Tutar\s*:\s*(-?[\d.,]+)\s*(TL|TRY|USD|EUR|GBP)?/i);
+  var tm = t.match(/Tutar\s*:\s*(-?[\d.,]+)\s*(TL|TRY|USD|EUR|GBP)?/i) ||
+           t.match(/numaralı hesab\S*\s+(?:\S+\s+){0,3}?(-?\d[\d.,]*)\s*(TL|TRY|USD|EUR|GBP)\b/i);
   r.tutar = tm ? parseTutar(tm[1]) : null;
   r.paraBirimi = tm && tm[2] ? tm[2].toUpperCase().replace('TRY', 'TL') : 'TL';
 
@@ -225,9 +229,11 @@ function daireKodlari(metin, gecerli) {
  */
 function siniflandir(h, es) {
   var sonuc = { daire: '', kategori: '', siteAciklama: '', durum: 'Otomatik', ogren: false, olasi: [] };
-  var metin = trLower(h.aciklama + ' ' + h.karsi);
+  // Büyük harf/Türkçe karakter farkı olmasın: "AIDAT", "aidat", "AİDAT" aynı sayılır
+  var metin = adKatla(h.aciklama + ' ' + h.karsi);
   for (var i = 0; i < es.kelimeler.length; i++) {
-    if (es.kelimeler[i][0] && metin.indexOf(trLower(es.kelimeler[i][0])) >= 0) { sonuc.kategori = es.kelimeler[i][1]; break; }
+    var kelime = adKatla(es.kelimeler[i][0]);
+    if (kelime && metin.indexOf(kelime) >= 0) { sonuc.kategori = es.kelimeler[i][1]; break; }
   }
   if (h.tur === 'Gelir') {
     var kodlar = daireKodlari(h.aciklama, es.daireler);
@@ -270,6 +276,14 @@ function siniflandir(h, es) {
     else sonuc.durum = 'Kontrol bekliyor';
   } else {
     if (!sonuc.kategori) { sonuc.kategori = 'Sınıflandırılmadı'; sonuc.durum = 'Kontrol bekliyor'; }
+  }
+  // Açıklamada hem aidat hem tadilat geçiyorsa (ör. "aidat ve tadilat ödemesi") kategori sizin kararınız
+  if (h.tur === 'Gelir' && /AIDAT|AYDAT/.test(metin) && /TADILAT/.test(metin)) {
+    // Daire boş bırakılır: siz daireyi seçince satır onaylanır (önce Kategori'yi düzeltin)
+    if (sonuc.daire) sonuc.olasi = sonuc.daireler || [sonuc.daire];
+    sonuc.daire = ''; sonuc.daireler = undefined; sonuc.siteAciklama = ''; sonuc.ogren = false;
+    sonuc.durum = 'Kontrol bekliyor';
+    sonuc.not = (sonuc.not ? sonuc.not + ' ' : '') + 'Açıklamada hem aidat hem tadilat geçiyor; kategoriyi kontrol edin.';
   }
   if (h.paraBirimi !== 'TL') sonuc.durum = 'Kontrol bekliyor';
   return sonuc;
