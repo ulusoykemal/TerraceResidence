@@ -285,3 +285,31 @@ test('A blok: belediye numarası (dükkanlar AA/AB, daireler 1-12) malik bilgisi
   s = B.siniflandir(h('DENIZ ER', 'A13 aidat'), es);
   assert.strictEqual(s.durum, 'Kontrol bekliyor'); assert.deepStrictEqual(s.olasi, ['A13', 'B17']);
 });
+
+test('İkinci e-posta biçimi (Tutar: etiketi yok) okunur (uydurma ad)', () => {
+  const body = `| Kuveyt Türk Bilgilendirme: Hesabınıza Para Geldi | | Sayın TERRACE RESİDENCE YÖNETİMİ, 95780879-2 numaralı hesabınıza 10.075,00 TL geldi. Gönderen: AYLA DEMİR İşlem Zamanı: 14/12/2026 09:16 Açıklama: TEMMUZ AGUSTOS DAHIL AIDAT VE TADILAT ODEMESI Kuveyt Türk Sağlam Bankacılık | | Kişisel ve finansal verilerinizi ...`;
+  const h = B.parseBildirim('Kuveyt Türk Bilgilendirme: Hesabınıza Para Geldi', body);
+  assert.deepStrictEqual(h.eksik, []);
+  assert.strictEqual(h.tutar, 10075);
+  assert.strictEqual(h.paraBirimi, 'TL');
+  assert.strictEqual(h.hesapNo, '95780879-2');
+  assert.strictEqual(h.tur, 'Gelir');
+  assert.strictEqual(h.karsi, 'AYLA DEMİR');
+  assert.strictEqual(h.tarih, '14.12.2026');
+  assert.strictEqual(h.saat, '09:16');
+  assert.strictEqual(h.aciklama, 'TEMMUZ AGUSTOS DAHIL AIDAT VE TADILAT ODEMESI');
+  // Hesap hareketi gibi görünüp tutarı okunamayan e-posta sessizce atlanmaz, uyarıya düşer
+  const bozuk = B.parseBildirim('Hesabınıza Para Geldi', '95780879-2 numaralı hesabınıza para geldi.');
+  assert.ok(bozuk.eksik.includes('tutar'));
+  // Doğrulama e-postası hareket sayılmaz
+  assert.strictEqual(B.parseBildirim('E-posta Adresi Doğrulama', 'Sayın D**** , e-posta adresinizi doğrulamanız gerekmektedir.'), null);
+});
+
+test('Hem aidat hem tadilat geçen ödeme kontrole düşer, daire öneri olarak kalır', () => {
+  const es = { hesaplar: {}, gonderenler: { 'AYLA DEMİR': 'A1' }, kelimeler: [['tadilat', 'Tadilat'], ['aidat', 'Aidat']], daireler: { A1: true }, malikler: [] };
+  const s = B.siniflandir({ tur: 'Gelir', karsi: 'AYLA DEMİR', aciklama: 'OCAK DAHIL AIDAT VE TADILAT ODEMESI', paraBirimi: 'TL' }, es);
+  assert.strictEqual(s.durum, 'Kontrol bekliyor');
+  assert.strictEqual(s.daire, '');
+  assert.deepStrictEqual(s.olasi, ['A1']);
+  assert.ok(s.not);
+});
