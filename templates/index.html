@@ -103,7 +103,7 @@ footer{color:var(--ink2);font-size:12px;padding:8px 0 32px}
   <h1 id="title"></h1>
   <div class="sub" id="updated"></div>
   <nav>
-    <a href="#ozet">Özet</a><a href="#tahsilat">Aylık tahsilat</a><a href="#daireler" id="navFlats">Daire durumları</a><a href="#gelirgider">Gelir ve gider</a><a href="#raporlar" id="navReports">Denetim raporları</a><a href="#odeme">Ödeme bilgileri</a><a href="banka.html" id="navBank">Banka hesapları</a>
+    <a href="#ozet">Özet</a><a href="#tahsilat">Aylık tahsilat</a><a href="#daireler" id="navFlats">Daire durumları</a><a href="#gelirgider">Gelir ve gider</a><a href="#raporlar" id="navReports">Denetim raporları</a><a href="#odeme">Ödeme bilgileri</a>
   </nav>
 </div></header>
 
@@ -368,7 +368,7 @@ function ioChart(){
 (function pay(){
   const p = cfg.payment; if (!p) { $('#odeme').hidden = true; return; }
   $('#pay').innerHTML = `<div><div class="sub">Banka havalesi / EFT</div><div><b>${esc(p.recipient)}</b></div><div>${esc(p.bank)} TL hesabı</div><div class="iban">${esc(p.iban)}<button class="copy" id="copyIban">Kopyala</button></div><div class="sub" style="margin-top:6px">${esc(cfg.late_fee_note||'')}</div></div>` +
-    `<div class="links"><div class="sub">Kredi kartıyla öde${p.card_note ? ' · ' + esc(p.card_note) : ''}</div>${(p.links||[]).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} →</a>`).join('')}</div>`;
+    `<div class="links"><div class="sub">Kredi kartıyla öde${p.card_note ? ' · ' + esc(p.card_note) : ''}</div>${(p.links||[]).map((l, i) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} →</a>` + (i === 0 ? `<a href="banka.html">Banka hesapları →</a>` : '')).join('')}</div>`;
   $('#copyIban').addEventListener('click', e => { navigator.clipboard?.writeText(p.iban.replace(/\s/g,'')); e.target.textContent = 'Kopyalandı'; });
 })();
 document.addEventListener('scroll', hideTip, {passive:true});
