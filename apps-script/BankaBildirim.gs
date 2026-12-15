@@ -362,7 +362,18 @@ function aidatDagit(kalemler, odemeler, milat, bugun, oran) {
   // Tek daire: o dairenin kalemleri, sırayla. Havuz (aynı malikin birden çok dairesi):
   //   1) ödemede yazan dairenin vadesi gelmiş kalemleri, 2) gruptaki tüm dairelerin vadesi gelmiş
   //   kalemleri (en eski önce), 3) kalan tüm kalemler vade sırasıyla (eşitlikte yazan daire önce).
+  // Daire el değiştirdiyse (o.sinir = devir günü): yeni dönemdeki ödeme, devirden önce vadesi gelmiş
+  // (eski malike ait) kalemlere gitmez; yalnızca vadesi devir gününde ya da sonra olan kalemlere gider.
   function sira(o) {
+    var liste = sira0(o);
+    if (o.sinir === undefined || o.sinir === null) return liste;
+    return liste.filter(function (i) {
+      var k = st[i].k;
+      if (o.sinirDaire && k.daire && k.daire !== o.sinirDaire) return true;
+      return k.vade !== null && k.vade >= o.sinir;
+    });
+  }
+  function sira0(o) {
     var idx = st.map(function (s, i) { return i; });
     if (!o.havuz) return idx.filter(function (i) { return !o.daire || !st[i].k.daire || st[i].k.daire === o.daire; });
     function vadeSirasi(a, b) {
@@ -492,7 +503,7 @@ function aidatDagitimi_(ss) {
     });
   }
   // Birden çok dairesi olan malik ödediyse ödeme o dairelerin havuzuna gider; bu daireler birlikte hesaplanır.
-  var malikler = malikListesi_(ss), birlikte = {};
+  var malikler = malikListesi_(ss), birlikte = {}, devirler = devirOku_(ss);
   function kok(d) { while (birlikte[d] && birlikte[d] !== d) d = birlikte[d]; return d; }
   Object.keys(odemeler).forEach(function (daire) {
     odemeler[daire].forEach(function (o) {
@@ -525,8 +536,12 @@ function aidatDagitimi_(ss) {
                         tabanTarih: kalemKapali_(t) ? gunNo(t.tarih) : null, tabanOdenen: parseTutar(t.odenen) || 0,
                         tabanOdemeGun: kalemKapali_(t) ? null : gunNo(t.tarih) });
       });
+      var dv = devirler[daire];
       od = od.concat((odemeler[daire] || []).map(function (o) {
-        return { daire: tek ? undefined : daire, havuz: !tek && o.havuz, gun: o.gun, tutar: o.tutar, ref: o.ref, saat: o.saat };
+        // Devirden sonra gelen ödeme (eski malikten değilse) yalnızca yeni dönemin kalemlerine gider
+        var yeniMalik = dv && o.gun >= dv.gun && !(dv.eski && o.karsi && adEslesir(o.karsi, adKatla(dv.eski)));
+        return { daire: tek ? undefined : daire, havuz: !tek && o.havuz, gun: o.gun, tutar: o.tutar, ref: o.ref, saat: o.saat,
+                 sinir: yeniMalik ? dv.gun : undefined, sinirDaire: yeniMalik && !tek ? daire : undefined };
       }));
     });
     od.sort(function (a, b) { return a.gun - b.gun || (a.saat < b.saat ? -1 : a.saat > b.saat ? 1 : 0); });
@@ -783,6 +798,22 @@ function eslestirmeOku_(ss) {
     if (/^[A-Z]{1,2}\d{1,3}$/.test(k)) es.daireler[k] = true;
   });
   return es;
+}
+
+/**
+ * Eşleştirme sekmesindeki "Devir" satırları: daire el değiştirdi.
+ *   A: Devir   B: daire (B38)   C: devir tarihi (15.12.2026)   D: eski malikin adı (isteğe bağlı)
+ * Devir tarihinden sonraki ödemeler (eski malikten gelmedikçe) devirden önce vadesi gelmiş borçlara gitmez.
+ */
+function devirOku_(ss) {
+  var d = {}, sekme = ss.getSheetByName(AYAR.SEKME_ESLESTIRME);
+  if (!sekme || sekme.getLastRow() < 2) return d;
+  sekme.getRange(2, 1, sekme.getLastRow() - 1, 4).getDisplayValues().forEach(function (r) {
+    if (trLower(r[0]).trim() !== 'devir') return;
+    var daire = String(r[1]).trim().toUpperCase().replace(/[\s-]/g, ''), gun = gunNo(r[2]);
+    if (daire && gun !== null) d[daire] = { gun: gun, eski: String(r[3] || '').trim() };
+  });
+  return d;
 }
 
 /** Malik irtibatları: "Birim NO", malik ve kiracı sütunlarından [ad, daire] listesi. Başlıklar ilk 5 satırda aranır. */

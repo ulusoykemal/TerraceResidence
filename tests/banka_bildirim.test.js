@@ -335,3 +335,26 @@ test('Milattan önce tarihli kısmi ödeme: gecikme ödeme gününe kadar, sonra
   assert.strictEqual(r.kalemler[2].kalanBorc, 0);
   assert.strictEqual(r.kalemler[3].kalanBorc, 1355);
 });
+
+test('Daire el değiştirdi: yeni dönemdeki ödeme eski malikin borcuna gitmez', () => {
+  const g = B.gunNo;
+  const k = () => [
+    { ad: 'Temmuz 2026 öncesi bakiye', anapara: 4215, vade: g('31.07.2026'), tabanTarih: null, tabanOdenen: 0 },
+    { ad: 'Kasım 2026', anapara: 1300, vade: g('30.11.2026'), tabanTarih: null, tabanOdenen: 0 },
+    { ad: 'Aralık 2026', anapara: 1300, vade: g('31.12.2026'), tabanTarih: null, tabanOdenen: 0 },
+    { ad: 'Ocak 2027', anapara: 1300, vade: g('31.01.2027'), tabanTarih: null, tabanOdenen: 0 }];
+  // Sınırsız: en eski borca (eski malikin bakiyesine) gider
+  let r = B.aidatDagit(k(), [{ gun: g('15.12.2026'), tutar: 1300, ref: 'x' }], g('01.12.2026'), g('15.12.2026'));
+  assert.strictEqual(r.kalemler[0].dokunuldu, true);
+  // Devir 15.12: yeni malikin ödemesi Aralık'a gider; eski bakiye ve Kasım olduğu gibi kalır
+  r = B.aidatDagit(k(), [{ gun: g('15.12.2026'), tutar: 1300, ref: 'x', sinir: g('15.12.2026') }], g('01.12.2026'), g('15.12.2026'));
+  assert.strictEqual(r.kalemler[0].dokunuldu, false);
+  assert.strictEqual(r.kalemler[1].dokunuldu, false);
+  assert.strictEqual(r.kalemler[2].kalanBorc, 0);
+  assert.strictEqual(r.kalemler[3].dokunuldu, false);
+  // Fazlası gelecek aylara, sonra fazla ödemeye; eski borca hiç gitmez
+  r = B.aidatDagit(k(), [{ gun: g('15.12.2026'), tutar: 3000, ref: 'y', sinir: g('15.12.2026') }], g('01.12.2026'), g('15.12.2026'));
+  assert.strictEqual(r.kalemler[0].dokunuldu, false);
+  assert.strictEqual(r.kalemler[3].kalanBorc, 0);
+  assert.strictEqual(r.fazla[0].tutar, 400);
+});

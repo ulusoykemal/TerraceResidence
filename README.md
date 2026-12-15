@@ -77,6 +77,9 @@ Kuveyt Türk her para giriş/çıkışında denetçinin Gmail'ine bildirim e-pos
   dükkanları AA/AB, daireleri 1–12 diye numaralar; açıklamada A1–A12 yazan ödeme, ödeyen iki fazla numaralı
   dairenin malik/kiracısıysa o daireye kaydedilir (uyarı e-postasında bilgi olarak geçer). Ödeyen
   tanınmıyorsa A1–A12 kodları Kontrol bekliyor olur. AA/AB ve "a/b dükkanı" A1/A2 olarak okunur.
+- **Daire el değiştirdiyse** Eşleştirme'ye bir satır ekleyin: `Devir | B38 | 15.12.2026 | eski malikin adı`.
+  Bu tarihten sonraki ödemeler devirden önce vadesi gelmiş borçlara (eski malikin borcu) gitmez; yeni dönemin
+  aylarına, sonra peşin aylara gider. Eski malikin adıyla gelen ödeme ise önce eski borca gider.
 - **Birden çok dairesi olan malik** (Malik irtibatları'nın malik sütununda adı birden çok dairede geçen)
   ödeme yaptığında ödeme bu dairelerin ortak havuzuna gider: önce açıklamada yazan dairenin vadesi gelmiş
   borçları, kalanı diğer dairelerin vadesi gelmiş borçları (en eski önce), en son gelecek aylar peşin.
