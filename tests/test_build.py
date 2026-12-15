@@ -124,5 +124,19 @@ class T(unittest.TestCase):
             build.kvkk_guard({"x": ["BUĞRA MUSTAFA ÖZSÖKMEN"]}, set())
         build.kvkk_guard({"config": {"a": "AHMET YILMAZ"}, "x": "A12"}, set())
 
+class BankPage(unittest.TestCase):
+    def test_balances_only_on_bank_page(self):
+        L = build.parse_hareketler(HAREKET)
+        data = {"generated_at": "x", "today": "2026-12-12", "sample": False, "config": {}, "dues": {}, "ledger": L, "reports": []}
+        home, bank = build.split_bank(data)
+        for k in build.BANK_KEYS:
+            self.assertNotIn(k, home["ledger"])
+        self.assertIn("monthly", home["ledger"])
+        self.assertEqual(bank["page"], "banka")
+        self.assertEqual(bank["bank"]["balances"], L["balances"])
+        self.assertNotIn("dues", bank)
+        self.assertIn("balances", L)  # asıl veri değişmez
+
+
 if __name__ == "__main__":
     unittest.main()

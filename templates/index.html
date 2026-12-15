@@ -103,7 +103,7 @@ footer{color:var(--ink2);font-size:12px;padding:8px 0 32px}
   <h1 id="title"></h1>
   <div class="sub" id="updated"></div>
   <nav>
-    <a href="#ozet">Özet</a><a href="#tahsilat">Aylık tahsilat</a><a href="#daireler" id="navFlats">Daire durumları</a><a href="#gelirgider">Gelir ve gider</a><a href="#raporlar" id="navReports">Denetim raporları</a><a href="#odeme">Ödeme bilgileri</a>
+    <a href="#ozet">Özet</a><a href="#tahsilat">Aylık tahsilat</a><a href="#daireler" id="navFlats">Daire durumları</a><a href="#gelirgider">Gelir ve gider</a><a href="#raporlar" id="navReports">Denetim raporları</a><a href="#odeme">Ödeme bilgileri</a><a href="banka.html" id="navBank">Banka hesapları</a>
   </nav>
 </div></header>
 
@@ -147,6 +147,11 @@ footer{color:var(--ink2);font-size:12px;padding:8px 0 32px}
     <div class="reports" id="reportList"></div>
   </section>
 
+  <section id="banka" hidden>
+    <h2>Banka hesapları</h2>
+    <div id="bankBody"></div>
+  </section>
+
   <section id="odeme">
     <h2>Ödeme bilgileri</h2>
     <div class="pay" id="pay"></div>
@@ -169,7 +174,7 @@ const tl = n => fmt(n) + ' ₺';
 const money = (n, cur) => !cur || cur === 'TL' ? tl(n) : fmt(n) + ' ' + cur;
 const rateFmt = n => new Intl.NumberFormat('tr-TR',{minimumFractionDigits:4,maximumFractionDigits:4}).format(n);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const cfg = DATA.config, dues = DATA.dues, months = dues.months, flats = dues.flats;
+const cfg = DATA.config, dues = DATA.dues || {}, months = dues.months || [], flats = dues.flats || [];
 const tip = $('#tip');
 function showTip(evt, html){
   tip.innerHTML = html; tip.style.display='block';
@@ -186,6 +191,29 @@ document.title = cfg.site_name;
 $('#updated').textContent = 'Sayfa güncellendi: ' + DATA.generated_at + (dues.sheet_last_update ? ' · Tablo son güncelleme: ' + dues.sheet_last_update : '');
 if (DATA.sample) $('#sampleBanner').hidden = false;
 if (cfg.contact_note) $('#contact').textContent = cfg.contact_note;
+
+// ---------- Banka hesapları sayfası (banka.html): yalnızca bakiyeler gösterilir
+if (DATA.page === 'banka') {
+  document.title = 'Banka hesapları · ' + cfg.site_name;
+  $('#updated').textContent = 'Sayfa güncellendi: ' + DATA.generated_at;
+  document.querySelector('nav').innerHTML = '<a href="./">← Ana sayfaya dön</a>';
+  document.querySelectorAll('main > section').forEach(s => s.hidden = s.id !== 'banka');
+  const B = DATA.bank, el = $('#bankBody');
+  if (!B) { el.innerHTML = `<div class="empty">Banka hesabı hareketleri henüz bu sayfaya bağlanmadı.</div>`; return; }
+  let h = `<div class="sub">${new Date(B.last_date).toLocaleDateString('tr-TR')} tarihine kadarki banka hareketlerine göre hesap bakiyeleri.</div>`;
+  h += `<div class="kpis">` + B.balances.map(b => {
+    const fx = b.currency && b.currency !== 'TL';
+    return `<div class="kpi"><div class="v">${money(b.balance, b.currency)}</div>` +
+      (fx ? (b.tl_equiv != null ? `<div class="eq">≈ ${tl(b.tl_equiv)}</div>` : `<div class="eq">TL karşılığı şu an hesaplanamadı</div>`) : '') +
+      `<div class="l">${esc(b.account)}</div></div>`; }).join('') +
+    (B.total_tl != null ? `<div class="kpi total"><div class="v">${tl(B.total_tl)}</div><div class="l">Toplam (TL karşılığıyla)</div></div>` : '') + `</div>`;
+  if (B.fx && Object.keys(B.fx.rates).length) h += `<div class="fxnote">Döviz bakiyesinin TL karşılığı ${esc(B.fx.source)} ile hesaplanır: ` +
+    Object.entries(B.fx.rates).map(([c,r]) => `1 ${esc(c)} = ${rateFmt(r)} ₺`).join(', ') +
+    (B.fx.date ? ` (${new Date(B.fx.date).toLocaleDateString('tr-TR')} tarihli kur)` : '') + `. Kur her sabah bir önceki iş gününün TCMB bülteninden güncellenir. TL karşılığı bilgi amaçlıdır; dolar bozdurulmadıkça TL hesaba geçmez.</div>`;
+  const t = B.tadilat; if (t && (t.in || t.out)) h += `<h3 style="margin:16px 0 0;font-size:15px">Tadilat fonu</h3><div class="kpis"><div class="kpi"><div class="v">${tl(t.in)}</div><div class="l">Toplanan (devir dahil)</div></div><div class="kpi"><div class="v">${tl(t.out)}</div><div class="l">Harcanan</div></div><div class="kpi"><div class="v">${tl(t.in - t.out)}</div><div class="l">Kalan</div></div></div>`;
+  el.innerHTML = h;
+  return;
+}
 
 // ---------- Özet
 const overdueMonths = months.filter(m => m.overdue);
@@ -290,18 +318,8 @@ rateChart();
 // ---------- Gelir / gider
 (function ledger(){
   const L = DATA.ledger, el = $('#ledger');
-  if (!L) { el.innerHTML = `<div class="empty">Banka hesabı hareketleri henüz bu sayfaya bağlanmadı. Hesap bakiyeleri, aylık gelir‑gider ve tadilat fonu durumu, hareket tablosu eklendiğinde burada görünecek.</div>`; return; }
+  if (!L) { el.innerHTML = `<div class="empty">Banka hesabı hareketleri henüz bu sayfaya bağlanmadı. Aylık gelir ve gider, hareket tablosu eklendiğinde burada görünecek.</div>`; return; }
   let h = `<div class="sub">${new Date(L.first_date).toLocaleDateString('tr-TR')} – ${new Date(L.last_date).toLocaleDateString('tr-TR')} arası banka hareketleri. Kişi adları gösterilmez.</div>`;
-  h += `<h3 style="margin:14px 0 0;font-size:15px">Hesap bakiyeleri</h3><div class="kpis">` + L.balances.map(b => {
-    const fx = b.currency && b.currency !== 'TL';
-    return `<div class="kpi"><div class="v">${money(b.balance, b.currency)}</div>` +
-      (fx ? (b.tl_equiv != null ? `<div class="eq">≈ ${tl(b.tl_equiv)}</div>` : `<div class="eq">TL karşılığı şu an hesaplanamadı</div>`) : '') +
-      `<div class="l">${esc(b.account)}</div></div>`; }).join('') +
-    (L.total_tl != null ? `<div class="kpi total"><div class="v">${tl(L.total_tl)}</div><div class="l">Toplam (TL karşılığıyla)</div></div>` : '') + `</div>`;
-  if (L.fx && Object.keys(L.fx.rates).length) h += `<div class="fxnote">Döviz bakiyesinin TL karşılığı ${esc(L.fx.source)} ile hesaplanır: ` +
-    Object.entries(L.fx.rates).map(([c,r]) => `1 ${esc(c)} = ${rateFmt(r)} ₺`).join(', ') +
-    (L.fx.date ? ` (${new Date(L.fx.date).toLocaleDateString('tr-TR')} tarihli kur)` : '') + `. Kur her sabah bir önceki iş gününün TCMB bülteninden güncellenir. TL karşılığı bilgi amaçlıdır; dolar bozdurulmadıkça TL hesaba geçmez.</div>`;
-  const t = L.tadilat; if (t.in || t.out) h += `<h3 style="margin:16px 0 0;font-size:15px">Tadilat fonu</h3><div class="kpis"><div class="kpi"><div class="v">${tl(t.in)}</div><div class="l">Toplanan (devir dahil)</div></div><div class="kpi"><div class="v">${tl(t.out)}</div><div class="l">Harcanan</div></div><div class="kpi"><div class="v">${tl(t.in - t.out)}</div><div class="l">Kalan</div></div></div>`;
   const fromReport = L.monthly.filter(m => m.source === 'rapor');
   const fxMonths = L.monthly.filter(m => m.fx > 0);
   const srcLabel = m => m.source === 'rapor' ? 'Denetim raporu' : 'Banka hareketleri';

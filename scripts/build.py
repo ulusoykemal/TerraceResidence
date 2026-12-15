@@ -472,6 +472,27 @@ def kvkk_guard(data: dict, allow: set[str]) -> None:
             raise SystemExit(f"KVKK kontrolü: çıktıda ad-soyad benzeri metin bulundu: {s!r}")
 
 
+BANK_KEYS = ("balances", "fx", "total_tl", "tadilat")
+
+
+def split_bank(data: dict) -> tuple[dict, dict]:
+    """Anlık banka bakiyeleri ana sayfada yer almasın: ana sayfa verisinden çıkarılır ve
+    yalnızca menüdeki ayrı 'Banka hesapları' sayfasına (banka.html) konur."""
+    ledger = data.get("ledger")
+    home = dict(data)
+    if ledger:
+        home["ledger"] = {k: v for k, v in ledger.items() if k not in BANK_KEYS}
+    bank = {k: data[k] for k in ("generated_at", "today", "sample", "config")}
+    bank["page"] = "banka"
+    bank["bank"] = ({k: ledger.get(k) for k in BANK_KEYS} | {"last_date": ledger.get("last_date")}) if ledger else None
+    return home, bank
+
+
+def render(tpl: str, data: dict, config: dict) -> str:
+    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    return tpl.replace("/*__DATA__*/null", payload).replace("__TITLE__", config.get("site_name", "Şeffaflık Paneli"))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--sunum", default=os.environ.get("SUNUM_CSV_URL"))
@@ -517,12 +538,12 @@ def main() -> None:
     }
     kvkk_guard(data, allow)
 
+    home, bank = split_bank(data)
     tpl = (ROOT / "templates" / "index.html").read_text(encoding="utf-8")
-    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    html = tpl.replace("/*__DATA__*/null", payload).replace("__TITLE__", config.get("site_name", "Şeffaflık Paneli"))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "index.html").write_text(html, encoding="utf-8")
+    (out / "index.html").write_text(render(tpl, home, config), encoding="utf-8")
+    (out / "banka.html").write_text(render(tpl, bank, config), encoding="utf-8")
     reports.write_all(raporlar, out, config.get("site_name", "Şeffaflık Paneli"), data["generated_at"])
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
     (out / ".nojekyll").write_text("", encoding="utf-8")
