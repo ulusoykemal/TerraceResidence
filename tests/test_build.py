@@ -132,6 +132,7 @@ class BankPage(unittest.TestCase):
         for k in build.BANK_KEYS:
             self.assertNotIn(k, home["ledger"])
         self.assertIn("monthly", home["ledger"])
+        self.assertIn("recent", bank["bank"])
         self.assertEqual(bank["page"], "banka")
         self.assertEqual(bank["bank"]["balances"], L["balances"])
         self.assertNotIn("dues", bank)

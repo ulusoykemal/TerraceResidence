@@ -472,7 +472,7 @@ def kvkk_guard(data: dict, allow: set[str]) -> None:
             raise SystemExit(f"KVKK kontrolü: çıktıda ad-soyad benzeri metin bulundu: {s!r}")
 
 
-BANK_KEYS = ("balances", "fx", "total_tl", "tadilat")
+BANK_KEYS = ("balances", "fx", "total_tl", "tadilat", "cats_out", "cats_period", "recent", "recent_since")
 
 
 def split_bank(data: dict) -> tuple[dict, dict]:
