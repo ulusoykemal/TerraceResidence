@@ -358,3 +358,31 @@ test('Daire el değiştirdi: yeni dönemdeki ödeme eski malikin borcuna gitmez'
   assert.strictEqual(r.kalemler[3].kalanBorc, 0);
   assert.strictEqual(r.fazla[0].tutar, 400);
 });
+
+test('Üçüncü e-posta biçimi ("adlı kişiden ... nolu hesabınıza ... tutarında") okunur (uydurma ad)', () => {
+  const body = `| Kuveyt Türk Bilgilendirme: Hesabınıza Para Geldi | | Sayın TERRACE RESİDENCE YÖNETİMİ , 17/12/2026 09:54 saatinde AYLA DEMİR adlı kişiden 95780879 nolu hesabınıza 2,700.00 TL tutarında para gönderilmiştir. Açıklama: Terrace A 14 ve B 44 dairelerin aralık ayının aidat ödemesi Bilgilerinize. Kuveyt Türk Sağlam Bankacılık | | Kişisel ve finansal ...`;
+  const h = B.parseBildirim('Kuveyt Türk Bilgilendirme: Hesabınıza Para Geldi', body);
+  assert.deepStrictEqual(h.eksik, []);
+  assert.strictEqual(h.tutar, 2700);
+  assert.strictEqual(h.tur, 'Gelir');
+  assert.strictEqual(h.karsi, 'AYLA DEMİR');
+  assert.strictEqual(h.tarih, '17.12.2026');
+  assert.strictEqual(h.saat, '09:54');
+  assert.strictEqual(h.hesapNo, '95780879');
+  assert.strictEqual(h.aciklama, 'Terrace A 14 ve B 44 dairelerin aralık ayının aidat ödemesi');
+  const hesaplar = { '95780879-2': 'Aidat hesabı', '95780879-101': 'Döviz hesabı (USD)' };
+  assert.strictEqual(B.hesapCoz('95780879', 'TL', hesaplar), '95780879-2');
+  assert.strictEqual(B.hesapCoz('95780879', 'USD', hesaplar), '95780879-101');
+  assert.strictEqual(B.hesapCoz('11111111', 'TL', hesaplar), '11111111');
+  // Konusu hareket olan ama hiçbir biçime uymayan e-posta sessizce atlanmaz
+  const bilinmeyen = B.parseBildirim('Hesabınıza Para Geldi', 'Sayın X, yeni bir biçim.');
+  assert.ok(bilinmeyen && bilinmeyen.eksik.length > 0);
+  // Ödeyen iki dairenin de maliki: "A14 ve B44" -> paylaştırma
+  const daireler = { A14: true, B44: true, B17: true };
+  const es = { hesaplar, gonderenler: {}, kelimeler: [], daireler,
+    malikler: [['AYLA DEMIR', 'B44', true], ['AYLA DEMIR', 'A14', true]] };
+  const s = B.siniflandir(h, es);
+  assert.strictEqual(s.durum, 'Otomatik');
+  assert.deepStrictEqual(s.daireler, ['A14', 'B44']);
+  assert.strictEqual(s.siteAciklama, 'Aidat ödemesi, A14 ve B44');
+});
