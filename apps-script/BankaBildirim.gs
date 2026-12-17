@@ -111,6 +111,18 @@ function malikDaireleri(gonderen, malikler, yalnizMalik) {
   });
   return d;
 }
+/**
+ * Bildirimde hesap ek numarası yoksa ("95780879 nolu hesabınıza") Eşleştirme'deki hesaplardan bulur:
+ * aynı müşteri numaralı hesaplardan para birimine uyan tek hesap (TL için adında döviz/USD/EUR geçmeyen).
+ */
+function hesapCoz(hesapNo, paraBirimi, hesaplar) {
+  var n = normHesap(hesapNo);
+  if (!n || hesaplar[n] || n.indexOf('-') >= 0) return n;
+  var aday = Object.keys(hesaplar).filter(function (k) { return k.split('-')[0] === n; });
+  var dovizli = function (k) { return /döviz|usd|eur|gbp|dolar|euro/i.test(hesaplar[k]); };
+  aday = aday.filter(function (k) { return (paraBirimi || 'TL') === 'TL' ? !dovizli(k) : dovizli(k); });
+  return aday.length === 1 ? aday[0] : n;
+}
 function normHesap(s) { return String(s || '').replace(/[\s']/g, ''); }
 function regexKacis(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
@@ -145,20 +157,24 @@ function alan(metin, ad) {
  */
 function parseBildirim(konu, govde) {
   var t = (String(govde || '')).replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
-  // Hareket bildirimi değilse (e-posta doğrulama vb.) null. Banka iki biçim kullanıyor:
-  //   "... hesabınıza FAST ile para geldi. Tutar: 200.00 TL Gönderen: ..."
-  //   "... hesabınıza 10.075,00 TL geldi. Gönderen: ... İşlem Zamanı: ... Açıklama: ..."
-  if (!/Tutar\s*:/.test(t) && !/numaralı hesab/i.test(t)) return null;
+  // Hareket bildirimi değilse (e-posta doğrulama vb.) null. Banka en az üç biçim kullanıyor:
+  //   1) "... 95780879 - 2 numaralı hesabınıza FAST ile para geldi. Tutar: 200.00 TL Gönderen: ..."
+  //   2) "... 95780879-2 numaralı hesabınıza 10.075,00 TL geldi. Gönderen: ... İşlem Zamanı: ... Açıklama: ..."
+  //   3) "... 17/12/2026 09:54 saatinde AD SOYAD adlı kişiden 95780879 nolu hesabınıza 2,700.00 TL tutarında
+  //       para gönderilmiştir. Açıklama: ... Bilgilerinize."
+  // Konusu hareket bildirimi olan ama okunamayan e-posta null değil, eksik alanlı döner (uyarıya düşer).
+  var hareketKonusu = /para geldi|para çık|para gönder|havale|eft|fast/i.test(trLower(konu));
+  if (!/Tutar\s*:/.test(t) && !/(?:numaralı|nolu) hesab/i.test(t) && !hareketKonusu) return null;
 
   var r = { eksik: [] };
   var tm = t.match(/Tutar\s*:\s*(-?[\d.,]+)\s*(TL|TRY|USD|EUR|GBP)?/i) ||
-           t.match(/numaralı hesab\S*\s+(?:\S+\s+){0,3}?(-?\d[\d.,]*)\s*(TL|TRY|USD|EUR|GBP)\b/i);
+           t.match(/(?:numaralı|nolu) hesab\S*\s+(?:\S+\s+){0,3}?(-?\d[\d.,]*)\s*(TL|TRY|USD|EUR|GBP)\b/i);
   r.tutar = tm ? parseTutar(tm[1]) : null;
   r.paraBirimi = tm && tm[2] ? tm[2].toUpperCase().replace('TRY', 'TL') : 'TL';
 
-  var hm = t.match(/(\d{5,})\s*-\s*(\d+)\s*numaralı hesab/i);
-  r.hesapNo = hm ? hm[1] + '-' + hm[2] : '';
-  var km = t.match(/numaralı hesab\S*\s+(?:\S+\s+)?(FAST|EFT|Havale|virman|SWIFT|POS|ATM)\b/i);
+  var hm = t.match(/(\d{5,})(?:\s*-\s*(\d+))?\s*(?:numaralı|nolu) hesab/i);
+  r.hesapNo = hm ? hm[1] + (hm[2] ? '-' + hm[2] : '') : '';  // ek numarası yoksa yalnızca müşteri no
+  var km = t.match(/(?:numaralı|nolu) hesab\S*\s+(?:\S+\s+)?(FAST|EFT|Havale|virman|SWIFT|POS|ATM)\b/i);
   r.kanal = km ? km[1].toUpperCase() : '';
 
   var bag = trLower(konu + ' ' + t.slice(0, 200));
@@ -172,10 +188,13 @@ function parseBildirim(konu, govde) {
   } else {
     r.karsi = alan(t, 'Gönderen');
     r.karsiBanka = alan(t, 'Gönderen Bankası');
+    if (!r.karsi) { var am = t.match(/saatinde\s+(.+?)\s+adlı kişiden/i); r.karsi = am ? am[1].trim() : ''; }
   }
-  r.aciklama = alan(t, 'Açıklama');
+  r.aciklama = alan(t, 'Açıklama').replace(/\s*Bilgilerinize\.?\s*$/i, '');
+  if (/^İşlem (Zamanı|Tarihi)\s*:/.test(r.aciklama)) r.aciklama = '';  // açıklama boş gelmiş
 
-  var zm = t.match(/İşlem (?:Zamanı|Tarihi)\s*:\s*(\d{2})[.\/](\d{2})[.\/](\d{4})(?:\s+(\d{2}:\d{2}(?::\d{2})?))?/);
+  var zm = t.match(/İşlem (?:Zamanı|Tarihi)\s*:\s*(\d{2})[.\/](\d{2})[.\/](\d{4})(?:\s+(\d{2}:\d{2}(?::\d{2})?))?/) ||
+           t.match(/(\d{2})[.\/](\d{2})[.\/](\d{4})\s+(\d{2}:\d{2}(?::\d{2})?)\s+saatinde/i);
   r.tarih = zm ? zm[1] + '.' + zm[2] + '.' + zm[3] : '';
   r.saat = zm && zm[4] ? zm[4] : '';
 
@@ -257,8 +276,13 @@ function siniflandir(h, es) {
       if (sonuc.daire) sonuc.ogren = !!h.karsi && !ogrenilen;
     } else if (kodlar.length > 1) {
       var ortak = kodlar.filter(function (k) { return tanidik.indexOf(k) >= 0; });
+      var malikOldugu = h.karsi ? malikDaireleri(h.karsi, es.malikler, true) : [];
       if (ortak.length === 1) sonuc.daire = ortak[0];
-      else sonuc.olasi = kodlar;
+      else if (malikOldugu.length > 1 && kodlar.every(function (k) { return malikOldugu.indexOf(k) >= 0; })) {
+        // "A14 ve B44 aidatı": ödeyen hepsinin maliki, dağıtımda daireler arasında paylaştırılır
+        sonuc.daire = kodlar[0];
+        sonuc.daireler = kodlar;
+      } else sonuc.olasi = kodlar;
     } else if (ogrenilen) {
       sonuc.daire = ogrenilen;
     } else if (h.karsi || tanidik.length) {
@@ -705,6 +729,7 @@ function isle_(gun) {
         var h = parseBildirim(msg.getSubject(), msg.getPlainBody());
         if (!h) return; // doğrulama, ekstre vb.: hareket değil
         // Aynı gönderenden gelen kişisel hesap bildirimleri (site hesabı değil) hiç işlenmez, dokunulmaz.
+        if (h.hesapNo) h.hesapNo = hesapCoz(h.hesapNo, h.paraBirimi, es.hesaplar);
         if (h.hesapNo && !es.hesaplar[normHesap(h.hesapNo)]) return;
         if (!h.hesapNo && /fatura/i.test(msg.getSubject())) return;
         if (h.eksik.length) {
@@ -899,7 +924,7 @@ function siteyiGuncelle() {
 // Node.js testleri için (Apps Script'te etkisizdir)
 if (typeof module !== 'undefined') {
   module.exports = { parseTutar: parseTutar, parseBildirim: parseBildirim, daireKodlari: daireKodlari,
-    siniflandir: siniflandir, belediyeNoTapu: belediyeNoTapu, aciklamaDaireleri: aciklamaDaireleri, normAd: normAd, hareketAnahtari: hareketAnahtari,
+    siniflandir: siniflandir, hesapCoz: hesapCoz, belediyeNoTapu: belediyeNoTapu, aciklamaDaireleri: aciklamaDaireleri, normAd: normAd, hareketAnahtari: hareketAnahtari,
     aidatDagit: aidatDagit, aidatBloklari_: aidatBloklari_, kalemKapali_: kalemKapali_, gunNo: gunNo, gunMetni: gunMetni,
     adKatla: adKatla, adParcala: adParcala, adEslesir: adEslesir, malikDaireleri: malikDaireleri };
 }
