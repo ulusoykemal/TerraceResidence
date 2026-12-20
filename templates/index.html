@@ -214,7 +214,12 @@ if (DATA.page === 'banka') {
   if (B.cats_out.length) { const max = B.cats_out[0][1];
     const cp = B.cats_period || {}; const d = x => new Date(x).toLocaleDateString('tr-TR');
     h += `<h3 style="margin:16px 0 4px;font-size:15px">Giderlerin dağılımı</h3>` + (cp.from ? `<div class="sub" style="margin:0 0 8px">${d(cp.from)} – ${d(cp.to)} arasında TL hesabından yapılan giderler, kategoriye göre. Toplam gider: <b>${tl(cp.out_total)}</b></div>` : '') + B.cats_out.map(([c,v]) => `<div class="bar-h"><span>${esc(c)}</span><div class="track"><div class="fill" style="width:${(v/max*100).toFixed(1)}%"></div></div><span class="n">${tl(v)}</span></div>`).join(''); }
-  h += `<details><summary>Son 30 günün hesap hareketleri</summary>${B.recent.length ? "" : `<div class="empty">Son 30 günde hesap hareketi yok.</div>`}<div class="tablewrap"><table><tr><th>Tarih</th><th>Hesap</th><th>Kategori</th><th>Açıklama</th><th class="n">Tutar</th></tr>` + B.recent.map(r => `<tr><td>${new Date(r.date).toLocaleDateString('tr-TR')}</td><td>${esc(r.account)}</td><td>${esc(r.category)}</td><td>${esc(r.desc)}</td><td class="n" style="color:${r.kind==='out'?'var(--crit-ink)':'var(--good-ink)'}">${r.kind==='out'?'−':'+'}${money(r.amount, r.currency)}</td></tr>`).join('') + `</table></div></details>`;
+  const rin = B.recent.filter(r => r.kind === 'in' && (!r.currency || r.currency === 'TL')).reduce((s,r) => s + r.amount, 0);
+  const rout = B.recent.filter(r => r.kind === 'out' && (!r.currency || r.currency === 'TL')).reduce((s,r) => s + r.amount, 0);
+  const eks = cfg.ekstre_son_gun ? new Date(cfg.ekstre_son_gun).toLocaleDateString('tr-TR') : null;
+  h += `<details><summary>Son 30 günün hesap hareketleri${B.recent.length ? ` (giriş ${tl(rin)}, çıkış ${tl(rout)})` : ''}</summary>` +
+    `<div class="sub" style="margin:6px 0 8px">Gelen ödemeler banka bildirimiyle gün içinde eklenir. Banka para çıkışları için bildirim göndermediğinden çıkışlar (giderler, faturalar) banka hesap ekstresinden eklenir${eks ? `; hesap ekstresiyle en son <b>${eks}</b> gün sonuna kadar doğrulandı. Bu tarihten sonraki çıkışlar bir sonraki ekstreyle eklenecek` : ''}.</div>` +
+    `${B.recent.length ? "" : `<div class="empty">Son 30 günde hesap hareketi yok.</div>`}<div class="tablewrap"><table><tr><th>Tarih</th><th>Hesap</th><th>Kategori</th><th>Açıklama</th><th class="n">Tutar</th></tr>` + B.recent.map(r => `<tr><td>${new Date(r.date).toLocaleDateString('tr-TR')}</td><td>${esc(r.account)}</td><td>${esc(r.category)}</td><td>${esc(r.desc)}</td><td class="n" style="color:${r.kind==='out'?'var(--crit-ink)':'var(--good-ink)'}">${r.kind==='out'?'−':'+'}${money(r.amount, r.currency)}</td></tr>`).join('') + `</table></div></details>`;
   el.innerHTML = h;
   return;
 }

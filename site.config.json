@@ -2,6 +2,7 @@
   "site_name": "Terrace Residence Şeffaflık Paneli",
   "show_per_flat": true,
   "hareketler_csv_url": "https://docs.google.com/spreadsheets/d/e/2PACX-1vT8BYIU2ZsAamWuuRWg-_o6PXy8oUuFbnyoHZQ6cs2lm91pWFY3rPqWmROg9rUPjZdJqA0ByerLTMoL/pub?gid=7003&single=true&output=csv",
+  "ekstre_son_gun": "2026-12-19",
   "monthly_due": 1300,
   "late_fee_note": "Vadesi geçen her ay için aylık %5 gecikme bedeli uygulanır.",
   "payment": {
