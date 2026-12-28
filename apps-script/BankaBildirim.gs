@@ -206,6 +206,59 @@ function parseBildirim(konu, govde) {
 }
 
 /**
+ * "Talimatlı Faturanız Ödendi" e-postası (hesaptan otomatik fatura ödemesi). Banka hangi hesaptan ödendiğini
+ * yazmıyor; "Fatura No" ekstredeki "Tesisat No" ile aynıdır. Fatura bildirimi değilse null.
+ *   "Talimatlı CK Akdeniz Elektrik faturanız ödendi. Fatura No: 9817900735 Fatura Tutarı: 1,005.00 TL
+ *    Son Ödeme Tarihi: 28.12.2026"
+ */
+function parseFatura(konu, govde) {
+  var t = (String(govde || '')).replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!/fatura/i.test(konu + ' ' + t) || !/faturanız ödendi/i.test(trLower(konu + ' ' + t))) return null;
+  var r = { eksik: [] };
+  var km = t.match(/Talimatlı\s+((?:(?!Talimatlı).)+?)\s+faturanız ödendi/i);
+  r.kurum = km ? km[1].trim() : '';
+  var nm = t.match(/(?:Fatura|Tesisat|Abone)\s*No\s*:\s*([0-9A-Za-z-]+)/i);
+  r.tesisat = nm ? nm[1] : '';
+  var tm = t.match(/(?:Fatura\s*)?Tutar[ıi]?\s*:\s*(-?[\d.,]+)\s*(TL|TRY|USD|EUR)?/i);
+  r.tutar = tm ? parseTutar(tm[1]) : null;
+  r.paraBirimi = tm && tm[2] ? tm[2].toUpperCase().replace('TRY', 'TL') : 'TL';
+  if (!r.tesisat) r.eksik.push('fatura/tesisat no');
+  if (r.tutar === null) r.eksik.push('tutar');
+  return r;
+}
+
+/** Ekstre açıklamasındaki tesisat numarası: "Tesisat No:9817900735,Kurum Adı:..." -> "9817900735" */
+function tesisatNo(aciklama) {
+  var m = String(aciklama || '').match(/Tesisat\s*No\s*:\s*([0-9A-Za-z-]+)/i);
+  return m ? m[1] : '';
+}
+
+/**
+ * Sitenin talimatlı faturaları: Banka_Ham'da ekstreden gelmiş fatura satırlarından tesisat no -> hesap ve kategori.
+ * Listede olmayan tesisat (ör. denetçinin kişisel faturası) işlenmez. satirlar: Banka_Ham satırları (görünen değerler).
+ */
+function faturaTesisatlari(satirlar, hesaplar) {
+  var d = {};
+  (satirlar || []).forEach(function (r) {
+    if (r[S.TUR] !== 'Gider' || !hesaplar[normHesap(r[S.HESAPNO])]) return;
+    var no = tesisatNo(r[S.ACIKLAMA]);
+    if (!no) return;
+    var km = String(r[S.ACIKLAMA]).match(/Kurum Adı\s*:\s*([^,]+)/i);
+    d[no] = { hesapNo: normHesap(r[S.HESAPNO]), hesapAdi: r[S.HESAP], kategori: r[S.KATEGORI] || 'Sınıflandırılmadı',
+              kurum: km ? km[1].trim() : '' };
+  });
+  return d;
+}
+
+/** Fatura e-postasından Banka_Ham satırı (ekstre satırının düzeninde; ekstre gelince aynı hareket olarak tanınır). */
+function faturaSatiri(id, f, bilinen, tarih, saat, konu) {
+  var kurum = bilinen.kurum || f.kurum;
+  return [id, tarih, saat, bilinen.hesapNo, bilinen.hesapAdi, 'Gider', 'Fatura talimatı', f.tutar, '', '',
+    'Tesisat No:' + f.tesisat + ',Kurum Adı:' + kurum + ',Fatura Ödeme Talimatı (e-posta bildirimi)', '',
+    bilinen.kategori, '', 'Otomatik', konu];
+}
+
+/**
  * Açıklamadaki geçerli daire kodlarını bulur. Sakinlerin yazdığı biçimler (gerçek ekstrelerden):
  *   "B17", "A-5", "b 17", "b blok 31 nolu daire", "B/blok daire 10", "B/ blok,Daire:1",
  *   "daire 13a blok", "13 A blok", "27 daire", "26 dairesi" (blok yazılmamışsa numara tek blokta varsa).
@@ -712,7 +765,10 @@ function isle_(gun) {
       if (r[S.ID]) mevcut[r[S.ID]] = true;
       // Ekstreden aktarılan satırlarla aynı hareketin e-postası ikinci kez yazılmasın
       anahtarlar[hareketAnahtari(r[S.TARIH], parseTutar(r[S.TUTAR]), r[S.TUR], r[S.KARSI])] = true;
+      if (r[S.TUR] === 'Gider' && tesisatNo(r[S.ACIKLAMA])) anahtarlar[hareketAnahtari(r[S.TARIH], parseTutar(r[S.TUTAR]), 'Fatura', tesisatNo(r[S.ACIKLAMA]))] = true;
     });
+
+    var tesisatlar = sonSatir > 1 ? faturaTesisatlari(ham.getRange(2, 1, sonSatir - 1, SUTUN_SAYISI).getDisplayValues(), es.hesaplar) : {};
 
     var props = PropertiesService.getScriptProperties();
     var hatali = JSON.parse(props.getProperty('HATALI_IDLER') || '[]');
@@ -726,6 +782,22 @@ function isle_(gun) {
       th.getMessages().forEach(function (msg) {
         var id = msg.getId();
         if (mevcut[id]) { islendi = true; return; }
+        var f = parseFatura(msg.getSubject(), msg.getPlainBody());
+        if (f) {
+          // Talimatlı fatura: yalnızca sitenin tesisatlarıysa (daha önce ekstrede görülmüş) yazılır; kişisel faturalara dokunulmaz.
+          var bilinen = tesisatlar[f.tesisat];
+          // Aynı konulu kişisel fatura e-postaları aynı Gmail konuşmasına düşer: o konuşma gelen kutusunda kalsın.
+          if (!bilinen || f.eksik.length || f.paraBirimi !== 'TL') { sorunlu = true; return; }
+          var ft = Utilities.formatDate(msg.getDate(), 'Europe/Istanbul', 'dd.MM.yyyy');
+          var fs = Utilities.formatDate(msg.getDate(), 'Europe/Istanbul', 'HH:mm:ss');
+          var fa = hareketAnahtari(ft, f.tutar, 'Fatura', f.tesisat);  // aynı gün, tutar ve tesisat: ekstreden zaten var
+          if (anahtarlar[fa]) { mevcut[id] = true; islendi = true; return; }  // ekstreden zaten girilmiş
+          anahtarlar[fa] = true;
+          yeni.push(faturaSatiri(id, f, bilinen, ft, fs, metinGuvenli_(msg.getSubject())));
+          mevcut[id] = true;
+          islendi = true;
+          return;
+        }
         var h = parseBildirim(msg.getSubject(), msg.getPlainBody());
         if (!h) return; // doğrulama, ekstre vb.: hareket değil
         // Aynı gönderenden gelen kişisel hesap bildirimleri (site hesabı değil) hiç işlenmez, dokunulmaz.
@@ -923,7 +995,8 @@ function siteyiGuncelle() {
 
 // Node.js testleri için (Apps Script'te etkisizdir)
 if (typeof module !== 'undefined') {
-  module.exports = { parseTutar: parseTutar, parseBildirim: parseBildirim, daireKodlari: daireKodlari,
+  module.exports = { parseTutar: parseTutar, parseBildirim: parseBildirim, parseFatura: parseFatura, tesisatNo: tesisatNo,
+    faturaTesisatlari: faturaTesisatlari, faturaSatiri: faturaSatiri, daireKodlari: daireKodlari,
     siniflandir: siniflandir, hesapCoz: hesapCoz, belediyeNoTapu: belediyeNoTapu, aciklamaDaireleri: aciklamaDaireleri, normAd: normAd, hareketAnahtari: hareketAnahtari,
     aidatDagit: aidatDagit, aidatBloklari_: aidatBloklari_, kalemKapali_: kalemKapali_, gunNo: gunNo, gunMetni: gunMetni,
     adKatla: adKatla, adParcala: adParcala, adEslesir: adEslesir, malikDaireleri: malikDaireleri };

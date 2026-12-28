@@ -122,6 +122,19 @@ class T(unittest.TestCase):
         self.assertEqual(ekstre.gider_kategorisi("25 kg toz klor"), "Bakım onarım")
         self.assertEqual(ekstre.gider_kategorisi("fayans indirme forklift"), "")
 
+    def test_fatura_epostasi_tekrar_eklenmez(self):
+        # 01.12 su faturası ekstreden değil, iki gün önce gelen e-postadan girilmiş
+        ham = [r for r in HAM if not r[0].startswith("EKSTRE-A00AR")]
+        e = satir("1a2bb06bbb36d160", "29.11.2026", "Gider", "95,64")
+        e[10] = "Tesisat No:1,Kurum Adı:Antalya Su,Fatura Ödeme Talimatı (e-posta bildirimi)"
+        ham.append(e)
+        k = ekstre.karsilastir(self.eks, ekstre.ham_oku(ham))
+        self.assertNotIn("A00AR01/12/2026124", [s["ref"] for s in k["eksik"]])
+        # başka tesisat ya da başka tutar eşleşmez
+        e[10] = "Tesisat No:2,Kurum Adı:Antalya Su"
+        k = ekstre.karsilastir(self.eks, ekstre.ham_oku(ham))
+        self.assertIn("A00AR01/12/2026124", [s["ref"] for s in k["eksik"]])
+
 
 if __name__ == "__main__":
     unittest.main()

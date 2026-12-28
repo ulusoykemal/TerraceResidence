@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Kuveyt Türk hesap ekstresini (PDF) Banka_Ham ile karşılaştırır.
 
-Banka bildirim e-postaları yalnızca hesaba GELEN paralar için geliyor; para
-çıkışları (giderler, fatura talimatları, masraflar) e-postayla gelmiyor. Bu
-yüzden giderler Banka_Ham'a ekstreden girer. Ay sonu/ay başı yüklenen ekstre:
+Banka bildirim e-postaları hesaba GELEN paralar ve talimatlı fatura ödemeleri
+için geliyor; diğer para çıkışları (giderler, masraflar) e-postayla gelmiyor.
+Bu yüzden giderler Banka_Ham'a ekstreden girer. Ay sonu/ay başı yüklenen ekstre:
 
   1. Satır satır okunur; her satırın bakiyesi bir öncekine tutarı ekleyerek
      doğrulanır (okuma hatası varsa durur).
   2. Banka_Ham'daki satırlarla eşleştirilir:
        - aynı referans (Mesaj ID "EKSTRE-" + referans kodu), ya da
-       - e-postadan gelmiş satır: aynı hesap, gün, yön ve tutar
+       - e-postadan gelmiş satır: aynı hesap, gün, yön ve tutar (talimatlı fatura
+         e-postasında aynı tesisat no ve tutar, tarih ±3 gün)
          (bir ödemenin daireler arasında bölünmüş parçaları toplanır:
           "<id>" ve "<id>-B44" gibi).
   3. Eksik satırlar Banka_Ham sütun düzeninde çıkarılır (gider kategorisi
@@ -66,6 +67,16 @@ def ref_anahtari(ref):
     gösterebiliyor; Mesaj ID'leri bu kısa biçimle yazılır."""
     m = re.match(r"(.*?\d\d/\d\d/\d{4})", ref)
     return m.group(1) if m else ref
+
+
+def tesisat_no(aciklama):
+    m = re.search(r"Tesisat\s*No\s*:\s*([0-9A-Za-z-]+)", aciklama or "", re.I)
+    return m.group(1) if m else ""
+
+
+def gun_farki(a, b):
+    from datetime import date
+    return (date.fromisoformat(a) - date.fromisoformat(b)).days
 
 
 def tr_lower(s):
@@ -184,7 +195,8 @@ def ham_oku(values):
             continue
         g, a, y = r[1].split(".")
         out.append({"satir": i, "id": r[0], "tarih": r[1], "iso": f"{y}-{a}-{g}", "hesap": r[3],
-                    "hesap_adi": r[4], "tur": r[5], "tutar": tutar(r[7]), "durum": r[14]})
+                    "hesap_adi": r[4], "tur": r[5], "tutar": tutar(r[7]), "durum": r[14],
+                    "aciklama": r[10]})
     return out
 
 
@@ -206,7 +218,7 @@ def karsilastir(eks, ham):
         elif "-" in kok:  # e-posta satırının daire payları ("<id>-B44")
             kok = kok.rsplit("-", 1)[0]
         g = gruplar[kok]
-        g.update(id=kok, iso=h["iso"], tur=h["tur"])
+        g.update(id=kok, iso=h["iso"], tur=h["tur"], tesisat=tesisat_no(h.get("aciklama", "")))
         g["tutar"] = round(g["tutar"] + h["tutar"], 2)
         g["satirlar"].append(h["satir"])
     kullanildi = set()
@@ -221,6 +233,11 @@ def karsilastir(eks, ham):
             kullanildi.add(k); eslesen.append((s, k)); continue
         aday = next((gid for gid, g in gruplar.items() if gid not in kullanildi and not gid.startswith("EKSTRE-")
                      and g["iso"] == s["iso"] and g["tur"] == tur and abs(g["tutar"] - abs(s["tutar"])) < 0.005), None)
+        if not aday and tur == "Gider" and tesisat_no(s["aciklama"]):
+            # Talimatlı fatura e-postası: e-posta tarihi ile ekstre tarihi birkaç gün farklı olabilir
+            aday = next((gid for gid, g in gruplar.items() if gid not in kullanildi and not gid.startswith("EKSTRE-")
+                         and g["tur"] == "Gider" and g["tesisat"] == tesisat_no(s["aciklama"])
+                         and abs(gun_farki(g["iso"], s["iso"])) <= 3 and abs(g["tutar"] - abs(s["tutar"])) < 0.005), None)
         if aday:
             kullanildi.add(aday); eslesen.append((s, aday)); continue
         eksik.append(s)
