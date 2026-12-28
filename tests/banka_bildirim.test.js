@@ -386,3 +386,37 @@ test('Üçüncü e-posta biçimi ("adlı kişiden ... nolu hesabınıza ... tuta
   assert.deepStrictEqual(s.daireler, ['A14', 'B44']);
   assert.strictEqual(s.siteAciklama, 'Aidat ödemesi, A14 ve B44');
 });
+
+const FATURA = `| |
+| Talimatlı Faturanız Ödendi |
+| Değerli Müşterimiz, Talimatlı CK Akdeniz Elektrik faturanız ödendi. Fatura No: 9817900735 Fatura Tutarı: 1,005.00 TL Son Ödeme Tarihi: 28.12.2026 Kuveyt Türk Sağlam Bankacılık |
+| Kişisel ve finansal verilerinizi içeren gönderileri ...`;
+
+test('talimatlı fatura e-postası', () => {
+  const f = B.parseFatura('Talimatlı Faturanız Ödendi', FATURA);
+  assert.deepStrictEqual(f.eksik, []);
+  assert.strictEqual(f.kurum, 'CK Akdeniz Elektrik');
+  assert.strictEqual(f.tesisat, '9817900735');
+  assert.strictEqual(f.tutar, 1005);
+  assert.strictEqual(f.paraBirimi, 'TL');
+  assert.strictEqual(B.parseFatura('Kuveyt Türk Bilgilendirme: Hesabınıza Para Geldi', GELEN), null);
+  // gelen para ayrıştırıcısı fatura e-postasını hareket saymaz
+  assert.strictEqual(B.parseBildirim('Talimatlı Faturanız Ödendi', FATURA), null);
+});
+
+test('sitenin tesisatları ekstre satırlarından öğrenilir, kişisel fatura tanınmaz', () => {
+  const satir = (no, hesap, kat) => ['EKSTRE-X', '26.11.2026', '', hesap, 'Aidat hesabı', 'Gider', 'Fatura talimatı', '1.040,00', '', '',
+    'Tesisat No:' + no + ',Kurum Adı:CK Akdeniz Elektrik, Elektrik, Fatura Ödeme Talimatı,Ödeme Tipi:Hesap,Ödeme Kanalı:EOD', '', kat, '', 'Otomatik', ''];
+  const t = B.faturaTesisatlari([satir('9817900735', '95780879-2', 'Elektrik'), satir('5555', '11111111-1', 'Elektrik')],
+    { '95780879-2': 'Aidat hesabı' });
+  assert.deepStrictEqual(Object.keys(t), ['9817900735']);
+  assert.strictEqual(t['9817900735'].kategori, 'Elektrik');
+  const f = B.parseFatura('Talimatlı Faturanız Ödendi', FATURA);
+  const r = B.faturaSatiri('m1', f, t['9817900735'], '28.12.2026', '08:01:48', 'Talimatlı Faturanız Ödendi');
+  assert.strictEqual(r.length, 16);
+  assert.strictEqual(r[5], 'Gider');
+  assert.strictEqual(r[7], 1005);
+  assert.strictEqual(r[12], 'Elektrik');
+  assert.strictEqual(r[13], '');  // gider satırlarında site açıklaması boş, yalnızca kategori
+  assert.strictEqual(B.tesisatNo(r[10]), '9817900735');
+});

@@ -59,7 +59,8 @@ Aynı dosyaya `Hareketler` adlı bir sekme açın, ilk satır başlık olsun:
 
 ## Banka bildirimleri (otomatik hareket kaydı)
 
-Kuveyt Türk her para giriş/çıkışında denetçinin Gmail'ine bildirim e-postası gönderir.
+Kuveyt Türk hesaba gelen her para ve her talimatlı fatura ödemesi için denetçinin Gmail'ine bildirim
+e-postası gönderir (diğer çıkışlar ekstreden girilir).
 `apps-script/BankaBildirim.gs` bu e-postaları 10 dakikada bir okuyup tabloya işler:
 
 | Sekme | Görünürlük | İçerik |
@@ -90,6 +91,12 @@ Kuveyt Türk her para giriş/çıkışında denetçinin Gmail'ine bildirim e-pos
 - Siteye yansımasın istediğiniz satırın Durum'unu **Hariç** yapın. Dönem başı bakiye için
   Mesaj ID'si boş, Tür'ü *Açılış* olan bir satırı elle ekleyin.
 - Aynı e-posta iki kez işlenmez (Mesaj ID). Okunamayan e-posta olursa uyarı e-postası gelir.
+- **Talimatlı fatura ödemeleri** ("Talimatlı Faturanız Ödendi" e-postası) gider olarak yazılır. E-postada hesap
+  yazmadığı için fatura numarası, ekstreden daha önce girilmiş sitenin fatura satırlarındaki *Tesisat No* ile
+  eşleştirilir; hesap ve kategori (Elektrik, Su) o satırdan alınır. Tanınmayan tesisat (ör. kişisel fatura)
+  işlenmez ve e-postası gelen kutusunda kalır. Yeni bir sitenin aboneliği ilk ekstreden sonra tanınır.
+  Ekstre karşılaştırması (`scripts/ekstre.py`) e-postadan girilmiş faturayı aynı tesisat ve tutarla
+  (tarih ±3 gün) bulur, ikinci kez eklemez.
 
 ### Aidat takibinin otomatik doldurulması
 
