@@ -106,8 +106,9 @@ Daire dolu, Durum *Hariç* / *Kontrol bekliyor* değil) script tarafından dağ�
 
 - Para dairenin **en eski açık kalemine** gider (Temmuz 2026 öncesi bakiye dahil), artan sonraki kaleme geçer.
   Temmuz 2027'yi de aşan tutar "Fazladan yapılan ödeme" sütunlarına yazılır.
-- Kısmi ödeme önce o kalemin gecikmesine, sonra anaparasına sayılır. Gecikme vadeden itibaren başlayan
-  her 30 gün için **o anki kalan anaparanın** %5'idir (tablodaki tam ay kuralı korunur, vade değişmez).
+- Kısmi ödeme önce o kalemin gecikmesine, sonra anaparasına sayılır. Gecikme, vadenin
+  ayından sonra başlayan her takvim ayı için **o anki kalan anaparanın** %5'idir: ayın 1'inde işler, ay
+  içinde (son günü dahil) değişmez. Tablodaki *Gecikme süresi ay* sütunu da aynı kuralı kullanır.
 - Kalem tamamen ödenince "Ödeme yapılan tarih" yazılır; kısmi ödemede boş kalır ve gecikme işlemeye devam eder.
 - Script yalnızca ödeme düşen kalemlerin *Faiz*, *Ödenen miktar* ve *Ödeme yapılan tarih* hücrelerine
   yazar (Faiz formülü yerine hesapladığı tutarı). Diğer hücrelere ve Sunum2027'ye dokunmaz.
