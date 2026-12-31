@@ -31,7 +31,7 @@ var AYAR = {
   SEKME_MALIK: 'Malik irtibatları',  // gizli; yalnızca gönderen adını daireyle eşleştirmek için okunur
   MILAT: '01.12.2026',      // bu tarihten itibaren ödemeler bankadan işlenir; öncesi elle girilmiş kabul edilir
   AIDAT_KATEGORILERI: ['Aidat', 'Gecikme bedeli'],
-  GECIKME_ORANI: 0.05       // aylık, başlayan her 30 gün tam ay sayılır (tablodaki ROUNDUP(gün/30) ile aynı)
+  GECIKME_ORANI: 0.05       // aylık; takvim ayı değişince işler (gecikmeAy, tablodaki "Gecikme süresi ay" ile aynı)
 };
 
 // Banka_Ham sütunları (0 tabanlı)
@@ -381,8 +381,15 @@ function gunMetni(n) {
 /** Google Sheets tarih seri numarası (30.12.1899 = 0). */
 function gunSeri(n) { return n + 25569; }
 function yuvarla(x) { return Math.round(x * 100) / 100; }
-/** Tablodaki kural: vadeden sonra başlayan her 30 gün tam ay. */
-function gecikmeAy(vade, gun) { return gun > vade ? Math.ceil((gun - vade) / 30) : 0; }
+/**
+ * Gecikme ayı takvim ayıyla sayılır: vadenin ayından sonra başlayan her ay bir aydır.
+ * Vade 30.11 ise 1-31 Aralık boyunca 1, 1 Ocak'tan itibaren 2. Ay içinde (son günü dahil) borç değişmez.
+ */
+function gecikmeAy(vade, gun) {
+  if (vade === null || vade === undefined || gun <= vade) return 0;
+  function ay(n) { var d = new Date(n * 86400000); return d.getUTCFullYear() * 12 + d.getUTCMonth(); }
+  return ay(gun) - ay(vade);
+}
 
 /**
  * Bir dairenin ödemelerini en eski açık kalemden başlayarak dağıtır.
@@ -998,6 +1005,6 @@ if (typeof module !== 'undefined') {
   module.exports = { parseTutar: parseTutar, parseBildirim: parseBildirim, parseFatura: parseFatura, tesisatNo: tesisatNo,
     faturaTesisatlari: faturaTesisatlari, faturaSatiri: faturaSatiri, daireKodlari: daireKodlari,
     siniflandir: siniflandir, hesapCoz: hesapCoz, belediyeNoTapu: belediyeNoTapu, aciklamaDaireleri: aciklamaDaireleri, normAd: normAd, hareketAnahtari: hareketAnahtari,
-    aidatDagit: aidatDagit, aidatBloklari_: aidatBloklari_, kalemKapali_: kalemKapali_, gunNo: gunNo, gunMetni: gunMetni,
+    aidatDagit: aidatDagit, gecikmeAy: gecikmeAy, aidatBloklari_: aidatBloklari_, kalemKapali_: kalemKapali_, gunNo: gunNo, gunMetni: gunMetni,
     adKatla: adKatla, adParcala: adParcala, adEslesir: adEslesir, malikDaireleri: malikDaireleri };
 }

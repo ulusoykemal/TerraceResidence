@@ -149,6 +149,21 @@ test('B37: 10.000 TL üç kalemi kapatır, Ekim kalan 335', () => {
   assert.strictEqual(k[4].kapanis, null);
 });
 
+test('gecikme takvim ayıyla sayılır: ayın son günü ödeyen fazladan gecikme ödemez', () => {
+  assert.strictEqual(B.gecikmeAy(g('30.11.2026'), g('30.11.2026')), 0);
+  assert.strictEqual(B.gecikmeAy(g('30.11.2026'), g('01.12.2026')), 1);
+  assert.strictEqual(B.gecikmeAy(g('30.11.2026'), g('31.12.2026')), 1);  // 31 gün
+  assert.strictEqual(B.gecikmeAy(g('30.11.2026'), g('01.01.2027')), 2);
+  assert.strictEqual(B.gecikmeAy(g('31.07.2026'), g('31.12.2026')), 5);  // 153 gün
+  assert.strictEqual(B.gecikmeAy(g('31.01.2027'), g('28.02.2027')), 1);
+  // 22.12'de 1.300 (kalan 65), 31.12'de 1.365: Kasım ve Aralık tam kapanır
+  const k = [kalem('Kasım 2026', 1300, '30.11.2026'), kalem('Aralık 2026', 1300, '31.12.2026'), kalem('Ocak 2027', 1300, '31.01.2027')];
+  const r = B.aidatDagit(k, [{ gun: g('22.12.2026'), tutar: 1300 }, { gun: g('31.12.2026'), tutar: 1365 }], g('01.12.2026'), g('01.01.2027'));
+  assert.deepStrictEqual(r.kalemler.map(x => x.kalanBorc), [0, 0, 1300]);
+  assert.strictEqual(r.kalemler[1].kapanis, g('31.12.2026'));
+  assert.deepStrictEqual(r.fazla, []);
+});
+
 test('B17: 300+200 kısmi, vadeden sonra kalan 800 üzerinden gecikme, 840 ile kapanış', () => {
   const k = () => [kalem('Kasım 2026', 1300, '30.11.2026', '11.11.2026', 1300), kalem('Aralık 2026', 1300, '31.12.2026'), kalem('Ocak 2027', 1300, '31.01.2027')];
   const od = [{ gun: g('12.12.2026'), tutar: 300 }, { gun: g('12.12.2026'), tutar: 200 }];
